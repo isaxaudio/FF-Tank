@@ -24,6 +24,8 @@ import { NewContactForm } from "./People.jsx";
 import { NewDealForm } from "./Deals.jsx";
 import { useOwners } from "../lib/owners.js";
 import { accountOwner } from "../lib/flexdocs.js";
+import { windowOf, WINDOW_LABEL, WINDOW_TONE, BUDGET_LABEL, EVENT_STATUS_LABEL, MONTHS, INCUMBENTS } from "../lib/showCalendar.js";
+import { today as todayStr } from "../lib/time.js";
 
 const money = n => (n == null ? "—" : "$" + Math.round(Number(n)).toLocaleString());
 const day = d => (d ? String(d).slice(0, 10) : "—");
@@ -209,7 +211,7 @@ function CompanyPage({ id, onBack, onChanged, onNavigate }) {
   async function load() {
     setErr("");
     try {
-      const rows = await db.select("companies", { select: "*,flex_clients(*),target_accounts(id,relationship_notes,contact_name,contact_title,contact_email,status,last_scanned_at),contacts(id,name,title,email,phone,linkedin,lead_status,lifecycle_stage,marketing_status,owner,last_touch_at,merged_into_id),opportunities(id,title,signal,signal_type,status,overall_score,created_at,url,source),outreach_drafts(id,subject,status,created_at,contact_name,sent_at),deals(id,name,stage,probability,amount_estimate,next_action,next_action_due,last_touch_at)", id: `eq.${id}` });
+      const rows = await db.select("companies", { select: "*,flex_clients(*),target_accounts(id,relationship_notes,contact_name,contact_title,contact_email,status,last_scanned_at),contacts(id,name,title,email,phone,linkedin,lead_status,lifecycle_stage,marketing_status,owner,last_touch_at,merged_into_id),opportunities(id,title,signal,signal_type,status,overall_score,created_at,url,source),outreach_drafts(id,subject,status,created_at,contact_name,sent_at),deals(id,name,stage,probability,amount_estimate,next_action,next_action_due,last_touch_at),flagship_events(*)", id: `eq.${id}` });
       const row = rows?.[0]; setCo(row || null);
       const names = (row?.flex_clients || []).map(f => f.name).filter(Boolean);
       const [projs, mems] = await Promise.all([
@@ -272,6 +274,7 @@ function CompanyPage({ id, onBack, onChanged, onNavigate }) {
           <Prop label="Owner"><InlineField value={co.owner} onSave={v => patch({ owner: v })} placeholder="unassigned" /></Prop>
           <Prop label="Kind"><InlineField value={co.kind || "prospect"} options={opts(KINDS)} onSave={v => patch({ kind: v })} /></Prop>
           <Prop label="Tier"><InlineField value={co.tier || ""} options={[{ value: "", label: "—" }, ...TIERS.map(k => ({ value: k, label: TIER_LABEL(k) }))]} onSave={v => patch({ tier: v })} /></Prop>
+          <Prop label="Incumbent" hint="Who produces their events today: Cornerstone, WEBB, Encore, in-house…"><InlineField value={co.incumbent} onSave={v => patch({ incumbent: v ? v.trim() : null })} placeholder={INCUMBENTS.slice(0, 3).join(", ") + "…"} /></Prop>
           <Prop label="Vertical"><InlineField value={co.vertical} onSave={v => patch({ vertical: v })} /></Prop>
           <Prop label="Domain"><InlineField value={co.domain} onSave={v => patch({ domain: v ? v.trim().toLowerCase() : null })} /></Prop>
           <Prop label="Source" hint="Where this company came from; never overwritten by enrichment"><InlineField value={co.source} onSave={v => patch({ source: v })} /></Prop>
@@ -314,6 +317,19 @@ function CompanyPage({ id, onBack, onChanged, onNavigate }) {
               <span style={{ ...TT.body2, color: TC.ink }}>{d.amount_estimate != null ? money(d.amount_estimate) : "—"}</span>
             </div>
           ))}
+        </Card>
+
+        <Card title={`Shows · ${(co.flagship_events || []).length}`} action={<button onClick={() => onNavigate?.("deals", { calendar: true })} style={{ ...btn("secondary"), padding: "2px 10px", fontSize: 12 }}>Show calendar</button>}>
+          {(co.flagship_events || []).length === 0 && <Empty>No recurring show recorded. Add one in Deals → Show calendar to get planning and debrief reminders.</Empty>}
+          {(co.flagship_events || []).map(ev => { const w = windowOf(ev, todayStr()); return (
+            <div key={ev.id} data-company-show={ev.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "6px 0", borderBottom: `1px solid ${TC.lineSoft}`, flexWrap: "wrap" }}>
+              <span style={{ ...TT.body2Med, color: TC.ink }}>{ev.name}</span>
+              <span style={{ ...TT.caption, color: TC.muted }}>{ev.next_date ? day(ev.next_date) : ev.typical_month ? MONTHS[ev.typical_month - 1] : "no date"}{ev.venue ? ` · ${ev.venue}` : ""}{ev.incumbent ? ` · ${ev.incumbent}` : ""}</span>
+              {ev.est_budget_tier && <span style={pill("outline")}>{BUDGET_LABEL[ev.est_budget_tier]}</span>}
+              <span style={{ ...pill(WINDOW_TONE[w.state]), marginLeft: "auto" }} title={w.reason}>{WINDOW_LABEL[w.state]}</span>
+              <span style={{ ...TT.caption, color: TC.muted }}>{EVENT_STATUS_LABEL[ev.status]}</span>
+            </div>
+          ); })}
         </Card>
 
         {(memberships.length > 0 || ta.length > 0) && (

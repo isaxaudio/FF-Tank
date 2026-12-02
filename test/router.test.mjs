@@ -9,7 +9,7 @@ test('every screen, record and tab has a path that parses back to itself', () =>
   const cases = [
     ['today', {}], ['people', {}], ['people', { new: true }], ['people', { contactId: D }],
     ['companies', {}], ['companies', { review: true }], ['companies', { companyId: D }],
-    ['deals', {}], ['deals', { dealId: D }], ['deals', { review: true }], ['deals', { rebooking: true }], ['deals', { new: true }],
+    ['deals', {}], ['deals', { dealId: D }], ['deals', { review: true }], ['deals', { rebooking: true }], ['deals', { calendar: true }], ['deals', { new: true }],
     ['outreach', { tab: 'handoff' }], ['outreach', { tab: 'sequences', sequenceId: D }], ['outreach', { tab: 'templates', templateId: D }], ['outreach', { tab: 'templates', new: true }],
     ['outreach', { tab: 'campaigns', campaignId: D }], ['outreach', { tab: 'campaigns', campaignId: D, emailId: D, step: 'review' }],
     ['reports', {}], ['automation', {}],
