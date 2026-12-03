@@ -1055,7 +1055,7 @@ function FFTank({ onSignOut }) {
           ) : activeId === "outreach" ? (
             <Prospecting key={`${navParams.tab || "handoff"}-${navParams.templateId || navParams.new || ""}-${navParams.campaignId || ""}-${navParams.emailId || ""}`} initialTab={navParams.tab || "handoff"} views={{ Handoff: LeadHandoffView }} db={db} legacyProps={{ sequenceId: navParams.sequenceId || null, templateId: navParams.templateId || null, newTemplate: navParams.new || null, campaignId: navParams.campaignId || null, emailId: navParams.emailId || null, step: navParams.step || null }} onNavigate={navTo} />
           ) : activeId === "deals" ? (
-            <Deals key={navParams.review ? "review" : navParams.rebooking ? "rebooking" : navParams.dealId || (navParams.new ? "new" : "all")} initialDealId={navParams.dealId || null} initialNew={!!navParams.new} initialReview={!!navParams.review} initialRebooking={!!navParams.rebooking} onNavigate={navTo} />
+            <Deals key={navParams.review ? "review" : navParams.rebooking ? "rebooking" : navParams.calendar ? "calendar" : navParams.dealId || (navParams.new ? "new" : "all")} initialDealId={navParams.dealId || null} initialNew={!!navParams.new} initialReview={!!navParams.review} initialRebooking={!!navParams.rebooking} initialCalendar={!!navParams.calendar} onNavigate={navTo} />
           ) : activeId === "reports" ? (
             <Reports onNavigate={navTo} />
           ) : activeId === "automation" ? (

@@ -2,7 +2,8 @@
 // promises (tasks and deals' next actions) and proposal decisions coming up, each with an owner, a due date and a
 // next action that can be changed in place. "Mine", "Unassigned" and "Everyone" are separate scopes applied in the
 // database before any row limit, so a large backlog owned by someone else never hides a person's own work. A reply
-// is cleared only by a later message in its own thread or by marking it handled here.
+// is cleared only by a later message in its own thread or by marking it handled here. "Show windows open" lists
+// target accounts in a planning or debrief window that nobody is working (src/lib/showCalendar.js).
 import React, { useEffect, useState } from "react";
 import { c as TC, t as TT, pill, btn, tile, inputStyle } from "../tokens.js";
 import { Check, CalendarDays, ArrowRight, Inbox, GitMerge, Link2, Plus, Users, Reply, Search, ListOrdered, RefreshCw, Repeat, UserPlus } from "lucide-react";
@@ -12,6 +13,7 @@ import { createTask, completeTask, today as todayStr } from "../lib/tasks.js";
 import { STAGE_LABEL, STAGE_TONE } from "../lib/deals.js";
 import { connectedSenders } from "../lib/sequences.js";
 import { loadFeed, handleReply, assignItem, rescheduleItem, SCOPES } from "../lib/today.js";
+import { loadCalendar, createWindowTask, WINDOW_LABEL, WINDOW_TONE } from "../lib/showCalendar.js";
 import { fmtDay, relDay, dayRange, businessZone } from "../lib/time.js";
 import { Card, Empty } from "../components/RecordPage.jsx";
 import { useIsPhone } from "../lib/viewport.js";
@@ -37,7 +39,7 @@ export default function Today({ onNavigate, WeeklyBrief, db: legacyDb, onSearch 
     try {
       const t = todayStr(); const { start, end } = dayRange(t); const since14 = new Date(Date.now() - 14 * 864e5).toISOString();
       const ownerQ = s === "everyone" ? {} : s === "unassigned" ? { owner: "is.null" } : { owner: `eq.${me()}` };
-      const [f, dueToday, meetingsDue, meetingsHeld, reviews, bookings, handoff, seqFailed, senders] = await Promise.all([
+      const [f, dueToday, meetingsDue, meetingsHeld, reviews, bookings, handoff, seqFailed, senders, calendar] = await Promise.all([
         loadFeed(s),
         db.select("tasks", { kind: "eq.crm", completed_at: "is.null", due_date: `eq.${t}`, ...ownerQ, select: "*,companies(id,name),contacts(id,name),deals(id,name)", order: "created_at.asc", limit: 200 }),
         db.select("activities", { type: "eq.meeting", due_at: `gte.${start}`, and: `(due_at.lt.${end})`, select: "id,subject,body,due_at,occurred_at,contacts(name),companies(id,name),deals(id,name)", order: "due_at.asc" }),
@@ -47,9 +49,10 @@ export default function Today({ onNavigate, WeeklyBrief, db: legacyDb, onSearch 
         db.count("opportunities", { status: "eq.new", overall_score: "gte.8" }),
         db.count("sequence_enrollments", { status: "eq.failed", ended_at: `gte.${since14}` }).catch(() => 0),
         connectedSenders().catch(() => []),
+        loadCalendar().catch(() => null),
       ]);
       const seen = new Set(); const meetings = [...(meetingsDue || []), ...(meetingsHeld || [])].filter(m => !seen.has(m.id) && seen.add(m.id));
-      setFeed(f); setExtra({ dueToday: dueToday || [], meetings, counts: { reviews: reviews || 0, bookings: bookings || 0, handoff: handoff || 0, seqFailed: seqFailed || 0 }, replyOff: (senders || []).filter(a => !a.replies_ok).length });
+      setFeed(f); setExtra({ dueToday: dueToday || [], meetings, counts: { reviews: reviews || 0, bookings: bookings || 0, handoff: handoff || 0, seqFailed: seqFailed || 0 }, replyOff: (senders || []).filter(a => !a.replies_ok).length, windows: (calendar?.rows || []).filter(r => r.needsAction && (s === "everyone" || (s === "unassigned" ? !r.companies?.owner : !r.companies?.owner || r.companies.owner === me()))) });
     } catch (e) { setErr(e.message); }
     setLoading(false);
   }
@@ -94,7 +97,7 @@ export default function Today({ onNavigate, WeeklyBrief, db: legacyDb, onSearch 
             <Kpi label="Due today" value={extra?.dueToday?.length || 0} tone="evergreen" />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: phone ? "1fr" : "3fr 2fr", gap: 16, marginTop: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: phone ? "minmax(0, 1fr)" : "minmax(0, 3fr) minmax(0, 2fr)", gap: 16, marginTop: 16 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
               <Card title="Replies waiting" note={loading ? "Loading…" : counts.replies ? `${counts.replies} unanswered` : ""}>
                 {!loading && !counts.replies && <Empty>No client reply is waiting on {scope === "mine" ? "you" : scope === "unassigned" ? "an owner" : "anyone"}. A reply sits here until someone answers in the same email thread or marks it handled.</Empty>}
@@ -114,6 +117,17 @@ export default function Today({ onNavigate, WeeklyBrief, db: legacyDb, onSearch 
                     onAssignMe={p.owner !== me() ? () => act(() => assignItem(p, me()), "Assigned to you") : null} phone={phone}
                     actions={p.kind === "task" ? <button type="button" data-task-done={p.id} onClick={() => act(() => completeTask({ id: p.id, title: p.title, company_id: p.links.companyId, deal_id: p.links.dealId, contact_id: p.links.contactId }), "Done")} style={{ ...btn("secondary"), padding: "4px 10px" }}><Check size={14} strokeWidth={1.5} /> Done</button> : <NextStep deal={p} onChanged={() => load(scope)} />} />
                 ))}
+              </Card>
+
+              <Card title="Show windows open" note={extra?.windows?.length ? `${extra.windows.length} not worked` : ""} action={<button type="button" onClick={() => onNavigate("deals", { calendar: true })} style={linkBtn}>Show calendar <ArrowRight size={12} /></button>}>
+                {!loading && !(extra?.windows || []).length && <Empty>No target account is in a planning or debrief window without a deal or a task. The show calendar lists every target's shows.</Empty>}
+                {(extra?.windows || []).slice(0, 8).map(r => (
+                  <FeedRow key={r.id} data-feed-window={r.id} icon={CalendarDays} tone={WINDOW_TONE[r.window.state]} badge={WINDOW_LABEL[r.window.state]}
+                    title={r.companies?.name || r.name} detail={`${r.name}${r.incumbent ? ` · incumbent ${r.incumbent}` : ""} · ${r.window.reason}`} owner={r.companies?.owner || null} due={r.window.to} dueLabel="window closes"
+                    onOpen={() => onNavigate("companies", { companyId: r.company_id })} phone={phone}
+                    actions={<button type="button" data-window-task={r.id} onClick={() => act(() => createWindowTask(r), "Task created for today")} style={{ ...btn("secondary"), padding: "4px 10px" }}><Plus size={13} strokeWidth={1.5} /> Task</button>} />
+                ))}
+                {(extra?.windows || []).length > 8 && <button type="button" data-windows-more className="ff-linkbtn" onClick={() => onNavigate("deals", { calendar: true })} style={{ ...TT.caption, color: TC.link, marginTop: 8 }}>{extra.windows.length - 8} more in the show calendar</button>}
               </Card>
 
               <Card title="Decisions coming up" note={counts.decisions ? `${counts.decisions} in the next two weeks` : ""}>

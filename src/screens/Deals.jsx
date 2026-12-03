@@ -19,6 +19,8 @@ import { useServerList, useViewCounts, listParams, filterParams, ownerFilter, eq
 import { today as todayStr, thisMonthKey, shiftMonths, monthKey, fmtDay, relDay } from "../lib/time.js";
 import { forecast, closeUnknown, decisionState, eventDates } from "../lib/forecast.js";
 import * as rebooking from "../lib/rebooking.js";
+import { ENTRY_OFFERS, ENTRY_OFFER_LABEL } from "../lib/showCalendar.js";
+import ShowCalendar from "./ShowCalendar.jsx";
 import { settings as appSettings, saveSetting, team } from "../lib/settings.js";
 import { useIsPhone } from "../lib/viewport.js";
 import { setRecord, clearRecord, baseActions, fireAction } from "../lib/record.js";
@@ -82,7 +84,7 @@ const BUILTIN = [
   { id: "every", label: "All", state: { stage: "all" } },
 ];
 
-export default function Deals({ initialDealId = null, initialNew = false, initialReview = false, initialRebooking = false, onNavigate }) {
+export default function Deals({ initialDealId = null, initialNew = false, initialReview = false, initialRebooking = false, initialCalendar = false, onNavigate }) {
   const [state, setState] = useUrlState(DEFAULT);
   // The last view is remembered per browser, but a link that carries list filters (?owner=…&q=…) always opens a
   // list: a shared URL must show what the sender saw, not whatever this browser last had open.
@@ -100,7 +102,7 @@ export default function Deals({ initialDealId = null, initialNew = false, initia
   const personal = useSavedViews("deals");
   const owners = useOwners("deals");
   const phone = useIsPhone();
-  const mode = initialReview ? "review" : initialRebooking ? "rebooking" : view;
+  const mode = initialReview ? "review" : initialRebooking ? "rebooking" : initialCalendar ? "calendar" : view;
   useEffect(() => { loadStages().then(() => setStagesReady(true)).catch(() => setStagesReady(true)); }, []);
 
   const list = useServerList({ spec: SPEC, state, page: state.page, sort: state.sort || null, enabled: stagesReady && mode === "list", refresh });
@@ -152,10 +154,10 @@ export default function Deals({ initialDealId = null, initialNew = false, initia
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <div>
             {!phone && <h1 style={{ ...TT.h3, color: TC.ink, margin: 0 }}>Deals</h1>}
-            <div style={{ ...TT.caption, color: TC.muted }}>{mode === "list" && list.total != null ? `${list.total.toLocaleString()} in this view` : mode === "board" ? "Open deals by stage, the most urgent next activity first" : mode === "forecast" ? "By expected close date; event dates drive production, not this" : mode === "rebooking" ? "Past events coming around again" : "Flex bookings to link"}</div>
+            <div style={{ ...TT.caption, color: TC.muted }}>{mode === "list" && list.total != null ? `${list.total.toLocaleString()} in this view` : mode === "board" ? "Open deals by stage, the most urgent next activity first" : mode === "forecast" ? "By expected close date; event dates drive production, not this" : mode === "rebooking" ? "Past events coming around again" : mode === "calendar" ? "Target accounts' shows and when to reach out" : "Flex bookings to link"}</div>
           </div>
           <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <div role="tablist" aria-label="View" style={{ display: "flex", gap: 4 }}>{[["board", "Board"], ["list", "List"], ["forecast", "Forecast"], ["rebooking", "Rebooking"], ["review", "Flex queue"]].map(([id, l]) => <button type="button" role="tab" aria-selected={mode === id} key={id} data-deals-view={id} onClick={() => { if (id === "review") onNavigate?.("deals", { review: true }); else if (id === "rebooking") onNavigate?.("deals", { rebooking: true }); else { if (initialReview || initialRebooking) onNavigate?.("deals", {}); pickView(id); } }} style={{ ...pill(mode === id ? "ink" : "outline"), cursor: "pointer", padding: "3px 10px" }}>{l}</button>)}</div>
+            <div role="tablist" aria-label="View" style={{ display: "flex", gap: 4 }}>{[["board", "Board"], ["list", "List"], ["forecast", "Forecast"], ["rebooking", "Rebooking"], ["calendar", "Show calendar"], ["review", "Flex queue"]].map(([id, l]) => <button type="button" role="tab" aria-selected={mode === id} key={id} data-deals-view={id} onClick={() => { if (id === "review") onNavigate?.("deals", { review: true }); else if (id === "rebooking") onNavigate?.("deals", { rebooking: true }); else if (id === "calendar") onNavigate?.("deals", { calendar: true }); else { if (initialReview || initialRebooking || initialCalendar) onNavigate?.("deals", {}); pickView(id); } }} style={{ ...pill(mode === id ? "ink" : "outline"), cursor: "pointer", padding: "3px 10px" }}>{l}</button>)}</div>
             <button type="button" data-new-deal onClick={() => setShowNew(true)} style={btn("primary")}><Plus size={16} strokeWidth={1.5} /> Deal</button>
           </div>
         </div>
@@ -182,6 +184,8 @@ export default function Deals({ initialDealId = null, initialNew = false, initia
         <FlexQueueLoader onOpen={id => onNavigate?.("deals", { dealId: id })} />
       ) : mode === "rebooking" ? (
         <RebookingQueue onNavigate={onNavigate} onCreated={reload} />
+      ) : mode === "calendar" ? (
+        <ShowCalendar onNavigate={onNavigate} onCreated={reload} NewDealForm={NewDealForm} />
       ) : mode === "forecast" ? (
         <Forecast onOpen={openDeal} setErr={setErr} />
       ) : mode === "board" ? (
@@ -520,7 +524,7 @@ export function NewDealForm({ company: presetCompany = null, opportunity = null,
   async function save(e) {
     e.preventDefault(); if (!company || !f.name.trim() || busy) return; setBusy(true); setErr("");
     try {
-      const d = await createDeal({ company_id: company.id, name: f.name.trim(), amount_estimate: f.amount_estimate ? Number(f.amount_estimate) : null, expected_event_date: f.expected_event_date || null, expected_close_date: f.expected_close_date || null, decision_deadline: f.decision_deadline || null, venue: f.venue || null, city: f.city || null, event_type: f.event_type || null, next_action: f.next_action || null, next_action_due: f.next_action_due || null, source: f.source, source_detail: f.source_detail || null, opportunity_id: opportunity?.id || null, primary_campaign_id: f.primary_campaign_id || null, deal_type: f.deal_type });
+      const d = await createDeal({ company_id: company.id, name: f.name.trim(), amount_estimate: f.amount_estimate ? Number(f.amount_estimate) : null, expected_event_date: f.expected_event_date || null, expected_close_date: f.expected_close_date || null, decision_deadline: f.decision_deadline || null, venue: f.venue || null, city: f.city || null, event_type: f.event_type || null, next_action: f.next_action || null, next_action_due: f.next_action_due || null, source: f.source, source_detail: f.source_detail || null, opportunity_id: opportunity?.id || null, primary_campaign_id: f.primary_campaign_id || null, deal_type: f.deal_type, entry_offer: f.entry_offer || null, flagship_event_id: f.flagship_event_id || null });
       onDone(d);
     } catch (e2) { setErr(e2.message); }
     setBusy(false);
@@ -540,6 +544,7 @@ export function NewDealForm({ company: presetCompany = null, opportunity = null,
       {field("venue", "Venue")}
       {field("city", "City")}
       <label style={{ display: "block" }}><span style={label}>Deal type</span><select style={inputStyle()} value={f.deal_type} onChange={set("deal_type")}>{DEAL_TYPES.map(k => <option key={k} value={k}>{DEAL_TYPE_LABEL[k]}</option>)}</select></label>
+      <label style={{ display: "block" }}><span style={label}>Entry offer</span><select data-entry-offer style={inputStyle()} value={f.entry_offer || ""} onChange={set("entry_offer")}><option value="">None</option>{ENTRY_OFFERS.map(k => <option key={k} value={k}>{ENTRY_OFFER_LABEL[k]}</option>)}</select></label>
       <label style={{ display: "block" }}><span style={label}>Campaign</span><select style={inputStyle()} value={f.primary_campaign_id} onChange={pickCampaign}><option value="">None</option>{campaigns.map(cp => <option key={cp.id} value={cp.id}>{cp.name} ({CAMPAIGN_KIND_LABEL[cp.kind] || cp.kind})</option>)}</select></label>
       <div><span style={label}>Source · detail</span><div style={{ display: "flex", gap: 6 }}><select aria-label="Source" style={inputStyle({ width: 110 })} value={f.source} onChange={set("source")}>{SOURCES.map(k => <option key={k}>{k}</option>)}</select><input aria-label="Source detail" style={inputStyle()} value={f.source_detail} onChange={set("source_detail")} placeholder="which show / who" /></div></div>
       <div style={{ gridColumn: compact || phone ? "1 / -1" : "1 / 4" }}>{field("next_action", "Next action", { placeholder: "e.g. Send intro email" })}</div>
@@ -737,6 +742,8 @@ function DealPage({ id, onBack, onChanged, onNavigate }) {
           <Prop label="Est. cost" hint="Estimated production cost, when known"><InlineField type="number" value={d.est_production_cost} onSave={v => patch({ est_production_cost: v })} render={v => v == null ? null : money(v)} /></Prop>
           <Prop label="Est. margin %"><InlineField type="number" value={d.est_margin_pct} onSave={v => patch({ est_margin_pct: v })} render={v => v == null ? null : `${v}%`} /></Prop>
           <Prop label="Deal type"><InlineField value={d.deal_type || "new"} options={opts(DEAL_TYPES, DEAL_TYPE_LABEL)} onSave={v => patch({ deal_type: v })} /></Prop>
+          <Prop label="Entry offer" hint="The low-risk first step that opened this deal"><InlineField value={d.entry_offer || ""} options={[{ value: "", label: "—" }, ...opts(ENTRY_OFFERS, ENTRY_OFFER_LABEL)]} onSave={v => patch({ entry_offer: v || null })} /></Prop>
+          {d.entry_offer && <Prop label="Offer delivered" hint="When the review, audit or bid went to the buyer"><InlineField type="date" value={d.offer_delivered_at} onSave={v => patch({ offer_delivered_at: v || null })} placeholder="not yet" /></Prop>}
           <Prop label="Campaign"><InlineField value={d.primary_campaign_id || ""} options={[{ value: "", label: "None" }, ...campaigns.map(c => ({ value: c.id, label: c.name }))]} onSave={v => patch({ primary_campaign_id: v || null })} render={() => d.campaigns?.name || null} /></Prop>
           <Prop label="Source" hint="Where the deal came from; the trade show name goes in detail"><InlineField value={d.source || ""} options={[{ value: "", label: "—" }, ...opts(SOURCES)]} onSave={v => patch({ source: v })} /></Prop>
           <Prop label="Source detail"><InlineField value={d.source_detail} onSave={v => patch({ source_detail: v })} placeholder="which show / who" /></Prop>

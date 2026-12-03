@@ -36,7 +36,7 @@ export function parsePath(pathname = "/", search = "") {
   if (!a || a === "today") screen = "today";
   else if (a === "people") { screen = "people"; if (b === "new") params.new = true; else if (b) params.contactId = b; }
   else if (a === "companies") { screen = "companies"; if (b === "new") params.new = true; else if (b === "review") params.review = true; else if (b) params.companyId = b; }
-  else if (a === "deals") { screen = "deals"; if (b === "new") params.new = true; else if (b === "review") params.review = true; else if (b === "rebooking") params.rebooking = true; else if (b) params.dealId = b; }
+  else if (a === "deals") { screen = "deals"; if (b === "new") params.new = true; else if (b === "review") params.review = true; else if (b === "rebooking") params.rebooking = true; else if (b === "calendar") params.calendar = true; else if (b) params.dealId = b; }
   else if (a === "outreach") {
     screen = "outreach"; params.tab = OUTREACH_TABS.includes(b) ? b : "handoff";
     if (b === "sequences" && c) params.sequenceId = c;
@@ -57,7 +57,7 @@ export function formatPath(screen, params = {}, search = "") {
   let path = "/today";
   if (screen === "people") path = params.contactId ? `/people/${enc(params.contactId)}` : params.new ? "/people/new" : "/people";
   else if (screen === "companies") path = params.companyId ? `/companies/${enc(params.companyId)}` : params.review ? "/companies/review" : params.new ? "/companies/new" : "/companies";
-  else if (screen === "deals") path = params.dealId ? `/deals/${enc(params.dealId)}` : params.review ? "/deals/review" : params.rebooking ? "/deals/rebooking" : params.new ? "/deals/new" : "/deals";
+  else if (screen === "deals") path = params.dealId ? `/deals/${enc(params.dealId)}` : params.review ? "/deals/review" : params.rebooking ? "/deals/rebooking" : params.calendar ? "/deals/calendar" : params.new ? "/deals/new" : "/deals";
   else if (screen === "outreach") {
     const tab = OUTREACH_TABS.includes(params.tab) ? params.tab : "handoff";
     path = `/outreach/${tab}`;

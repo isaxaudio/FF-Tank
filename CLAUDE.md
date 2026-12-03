@@ -500,6 +500,29 @@ The hiring checks in job_runs ("mac-mini" agent) are not in this repo (OpenClaw 
   the browser until that number grows. `scripts/verify-pr4.mjs` (16 checks, throwaway `zz-pr4` rows, cleans up)
   supersedes the report checks in `verify-step8.mjs`.
 
+## Show calendar and entry offers (PR 5, migration 016)
+The takeaway plan from `~/Projects/fatfish-sales-strategy/FATFISH-SALES-STRATEGY.md`: win target accounts held by
+Cornerstone, WEBB or venue AV by reaching them at the right moment with a low-risk first step.
+- **Data.** `flagship_events` (a target's recurring show: name, `typical_month` and/or `next_date`, venue, city,
+  `est_budget_tier` under_50k | 50k_250k | 250k_1m | 1m_plus, `incumbent`, `decision_titles`, `angle`, `status`
+  watch | pursuing | won | skip). `companies.incumbent` (who produces their events now). `deals.entry_offer`
+  (terms_review | show_audit | benchmark_bid | wedge_event | first_show), `deals.offer_delivered_at`,
+  `deals.flagship_event_id`.
+- **Windows** (`src/lib/showCalendar.js`, pure, `test/show-calendar.test.mjs`): planning 6–16 months before an edition
+  (a show under 6 months out is pitched for the edition after it), debrief 1–6 weeks after the last edition, hold the
+  8 weeks before a show. A known `next_date` anchors a yearly series; otherwise the 15th of `typical_month`.
+  "Needs action" = planning or debrief, status not won/skip, no open deal with that `flagship_event_id` and no open
+  task whose notes carry `Show calendar: <event id>` (the mark `createWindowTask` writes).
+- **Screens.** Deals → Show calendar (`/deals/calendar`, `src/screens/ShowCalendar.jsx`): filters (needs action,
+  window open, hold, all) and incumbent; per row Task (today, owner = you) and Deal (NewDealForm passed in as a prop
+  to avoid a Deals ↔ ShowCalendar import cycle; presets the edition date, venue, offer and show, and marks the show
+  pursuing). Today → "Show windows open" (first 8, scope by company owner; unowned targets count as mine). Company page
+  → Incumbent field and a Shows card. Deal page → Entry offer and Offer delivered.
+- **Import.** `node scripts/import-show-calendar.mjs [csv] [--apply] | --undo <file>` loads the researched Cornerstone
+  client list (tiers A, B and the existing-client overlaps; source `cornerstone-list`). Applied 2026-12-02: 35 shows,
+  12 companies created, 22 filled; target companies without an owner were assigned to Isaac.
+- **Verify.** `scripts/verify-pr5.mjs` (18 checks, throwaway `ZZ PR5` rows, cleans up; preview on 4174, API on 3001).
+
 ## Newsletter builder (CRM rebuild step 10, see CRM-PLAN.md)
 Outreach → Templates → New newsletter opens `src/components/NewsletterBuilder.jsx`; the model and the email-safe HTML
 compiler are in `src/lib/newsletter.js`. A newsletter is an `email_templates` row of kind campaign with `design`
