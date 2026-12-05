@@ -5,14 +5,14 @@
 // email_templates row of kind campaign, which the campaign send (step 7) uses unchanged.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { c as TC, t as TT, pill, btn, tile, inputStyle, ocean, sand } from "../tokens.js";
-import { ArrowLeft, Undo2, Redo2, Monitor, Smartphone, FlaskConical, Trash2, Copy, ChevronUp, ChevronDown, Image, Heading, AlignLeft, MousePointerClick, Minus, MoveVertical, Columns2, Share2, PanelBottom, Code, Sparkles, Bold, Italic, Underline, Link, List, RemoveFormatting, Upload, X, Plus, LayoutTemplate, AlignCenter, AlignRight } from "lucide-react";
+import { ArrowLeft, Undo2, Redo2, Monitor, Smartphone, FlaskConical, Trash2, Copy, ChevronUp, ChevronDown, Image, Heading, AlignLeft, MousePointerClick, Minus, MoveVertical, Columns2, Share2, PanelBottom, Code, Sparkles, Bold, Italic, Underline, Link, List, RemoveFormatting, Upload, X, Plus, LayoutTemplate, AlignCenter, AlignRight, Tag, ListOrdered, Rows3, Quote } from "lucide-react";
 import { auth } from "../lib/auth.js";
 import { createTemplate, updateTemplate, sendTemplateTest, SAMPLE, senderNames, previewHtml, CAMPAIGN_TOKENS } from "../lib/email.js";
 import { uploadImage } from "../lib/storage.js";
 import { useIsPhone } from "../lib/viewport.js";
-import { PALETTE, BLOCK_LABEL, STARTERS, FONTS, SOCIAL_KINDS, newBlock, cloneBlock, emptyDesign, normalizeDesign, compile, compileBlock, sanitizeHtml, suggestName } from "../lib/newsletter.js";
+import { PALETTE, BLOCK_LABEL, STARTERS, THEMES, BANDS, FONTS, SOCIAL_KINDS, newBlock, cloneBlock, emptyDesign, normalizeDesign, compile, compileBlock, sanitizeHtml, suggestName } from "../lib/newsletter.js";
 
-const ICONS = { Sparkles, Image, Heading, AlignLeft, MousePointerClick, Minus, MoveVertical, Columns2, Share2, PanelBottom, Code };
+const ICONS = { Sparkles, Image, Heading, AlignLeft, MousePointerClick, Minus, MoveVertical, Columns2, Share2, PanelBottom, Code, Tag, ListOrdered, Rows3, Quote };
 const label = { ...TT.label, marginBottom: 4, display: "block" };
 const section = { display: "grid", gap: 10 };
 const MIME_MOVE = "text/ff-move", MIME_ADD = "text/ff-add";
@@ -24,7 +24,7 @@ export default function NewsletterBuilder({ template = null, starter = null, onC
   const phone = useIsPhone();
   const [id, setId] = useState(template?.id || null);
   const [meta, setMeta] = useState({ name: template?.name || "", subject: template?.subject || "", preheader: template?.preheader || "" });
-  const [design, setDesignRaw] = useState(() => template?.design ? normalizeDesign(template.design) : { ...emptyDesign(), blocks: (STARTERS.find(s => s.id === starter) || STARTERS[0]).make() });
+  const [design, setDesignRaw] = useState(() => template?.design ? normalizeDesign(template.design) : (() => { const st = STARTERS.find(s => s.id === starter) || STARTERS[0]; return { ...emptyDesign(st.settings), blocks: st.make() }; })());
   const [selected, setSelected] = useState(null);
   const [panel, setPanel] = useState(template ? "block" : "email");
   const [past, setPast] = useState([]); const [future, setFuture] = useState([]);
@@ -63,7 +63,7 @@ export default function NewsletterBuilder({ template = null, starter = null, onC
   const shift = (bid, dir) => { const i = design.blocks.findIndex(b => b.id === bid); const j = i + dir; if (i < 0 || j < 0 || j >= design.blocks.length) return; move(bid, dir > 0 ? j + 1 : j); };
   const remove = bid => { commit(d => ({ ...d, blocks: d.blocks.filter(b => b.id !== bid) })); if (selected === bid) setSelected(null); };
   const duplicate = bid => { const i = design.blocks.findIndex(b => b.id === bid); const copy = cloneBlock(design.blocks[i]); insertAt(copy, i + 1); };
-  const applyStarter = s => { commit(d => ({ ...d, blocks: s.make() })); setSelected(null); };
+  const applyStarter = s => { commit(d => ({ ...d, ...(s.settings ? { settings: { ...s.settings } } : {}), blocks: s.make() })); setSelected(null); };
 
   const save = useCallback(async ({ close = false, quiet = false } = {}) => {
     if (busy === "save") return;
@@ -184,7 +184,7 @@ export default function NewsletterBuilder({ template = null, starter = null, onC
 
         {/* canvas */}
         <div className="ff-canvas" data-canvas onDragOver={onDragOverCanvas} onDrop={e => onDrop(e, design.blocks.length)} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDrop(null); }} onClick={() => setSelected(null)} style={{ flex: 1, overflow: "auto", padding: phone ? 12 : "28px 24px", background: settings.bg, minHeight: phone ? 360 : 0 }}>
-          <div style={{ width: canvasWidth, maxWidth: phone ? "none" : "100%", zoom: phone ? Math.min(1, (window.innerWidth - 24) / canvasWidth) : 1, margin: "0 auto", background: settings.contentBg, borderRadius: 8, boxShadow: "0 2px 12px rgba(0,0,0,0.08)", minHeight: 240, position: "relative" }}>
+          <div style={{ width: canvasWidth, maxWidth: phone ? "none" : "100%", zoom: phone ? Math.min(1, (window.innerWidth - 24) / canvasWidth) : 1, margin: "0 auto", background: settings.contentBg, borderRadius: settings.radius ?? 8, overflow: "hidden", boxShadow: "0 2px 12px rgba(0,0,0,0.08)", minHeight: 240, position: "relative" }}>
             {design.blocks.length === 0 && (
               <div data-canvas-empty style={{ padding: 40, textAlign: "center", color: sand[50], fontSize: 13, fontFamily: "inherit", border: `2px dashed ${sand[20]}`, borderRadius: 8, margin: 16 }}>
                 Drag blocks here, click one on the left, or pick a layout.
@@ -196,7 +196,7 @@ export default function NewsletterBuilder({ template = null, starter = null, onC
                 onDragOver={e => { onDragOverCanvas(e); setDrop({ index: slotFor(e, i, e.currentTarget) }); }}
                 onDrop={e => onDrop(e, slotFor(e, i, e.currentTarget))}
                 onClick={e => { e.stopPropagation(); setSelected(b.id); setPanel("block"); }}
-                style={{ position: "relative", outline: selected === b.id ? `2px solid ${ocean[50]}` : "none", outlineOffset: -2, cursor: "pointer", borderTop: drop?.index === i ? `3px solid ${ocean[50]}` : "3px solid transparent", borderBottom: drop?.index === i + 1 && i === design.blocks.length - 1 ? `3px solid ${ocean[50]}` : "3px solid transparent" }}>
+                style={{ position: "relative", background: b.band === "night" ? settings.nightBg : b.band === "soft" ? settings.softBg : undefined, outline: selected === b.id ? `2px solid ${ocean[50]}` : "none", outlineOffset: -2, cursor: "pointer", borderTop: drop?.index === i ? `3px solid ${ocean[50]}` : "3px solid transparent", borderBottom: drop?.index === i + 1 && i === design.blocks.length - 1 ? `3px solid ${ocean[50]}` : "3px solid transparent" }}>
                 <table role="presentation" width="100%" cellPadding={0} cellSpacing={0} style={{ borderCollapse: "collapse", width: "100%" }}><tbody dangerouslySetInnerHTML={{ __html: compileBlock(b, settings) || placeholderRow(b, settings) }} /></table>
                 {selected === b.id && (
                   <div data-block-tools onClick={e => e.stopPropagation()} style={{ position: "absolute", top: -14, right: 8, display: "flex", gap: 2, background: sand[90], borderRadius: 8, padding: 2, boxShadow: "0 2px 8px rgba(0,0,0,0.2)", zIndex: 2 }}>
@@ -238,6 +238,16 @@ export default function NewsletterBuilder({ template = null, starter = null, onC
             )}
             {panel === "style" && (
               <>
+                <div><span style={label}>Look</span>
+                  <div style={{ display: "grid", gap: 6 }}>
+                    {THEMES.map(t => (
+                      <button key={t.id} data-theme={t.id} onClick={() => patchSettings({ ...t.settings })} style={{ ...tile({ padding: "8px 10px" }), textAlign: "left", cursor: "pointer", fontFamily: "inherit", display: "flex", gap: 10, alignItems: "center" }}>
+                        <span style={{ display: "flex", flexShrink: 0 }}>{[t.settings.contentBg, t.settings.nightBg, t.settings.accent, t.settings.nightAccent].map((c, i) => <span key={i} style={{ width: 12, height: 22, background: c, border: `1px solid ${TC.line}` }} />)}</span>
+                        <span><span style={{ ...TT.body2Med, color: TC.ink, display: "block" }}>{t.name}</span><span style={{ ...TT.caption, color: TC.muted }}>{t.hint}</span></span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   <ColorField label="Background" value={settings.bg} onChange={v => patchSettings({ bg: v }, "bg")} />
                   <ColorField label="Email body" value={settings.contentBg} onChange={v => patchSettings({ contentBg: v }, "contentBg")} />
@@ -245,6 +255,10 @@ export default function NewsletterBuilder({ template = null, starter = null, onC
                   <ColorField label="Links" value={settings.linkColor} onChange={v => patchSettings({ linkColor: v }, "linkColor")} />
                   <ColorField label="Buttons" value={settings.buttonBg} onChange={v => patchSettings({ buttonBg: v }, "buttonBg")} />
                   <ColorField label="Button text" value={settings.buttonColor} onChange={v => patchSettings({ buttonColor: v }, "buttonColor")} />
+                  <ColorField label="Accent" value={settings.accent} onChange={v => patchSettings({ accent: v }, "accent")} />
+                  <ColorField label="Muted text" value={settings.muted} onChange={v => patchSettings({ muted: v }, "muted")} />
+                  <ColorField label="Night band" value={settings.nightBg} onChange={v => patchSettings({ nightBg: v }, "nightBg")} />
+                  <ColorField label="Night accent" value={settings.nightAccent} onChange={v => patchSettings({ nightAccent: v }, "nightAccent")} />
                 </div>
                 <div><span style={label}>Font</span><select value={settings.font} onChange={e => patchSettings({ font: e.target.value })} style={inputStyle()}>{FONTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select><div style={{ ...TT.caption, color: TC.muted, marginTop: 4 }}>Fonts every mail client has. Web fonts are not reliable in email.</div></div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -282,11 +296,20 @@ function placeholderRow(b, s) {
 // ---- per-block settings ---------------------------------------------------------------------------
 function BlockProps({ block: b, settings, onChange }) {
   const set = (k, v, coalesce = true) => onChange({ [k]: v }, coalesce ? k : "");
-  const pad = b.type !== "spacer" && b.type !== "html" && (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-      <NumField label="Space above" value={b.padTop} min={0} max={120} onChange={v => set("padTop", v)} />
-      <NumField label="Space below" value={b.padBottom} min={0} max={120} onChange={v => set("padBottom", v)} />
+  const band = b.type !== "html" && (
+    <div><span style={label}>Band</span>
+      <div style={{ display: "flex", gap: 4 }}>{BANDS.map(([k, l]) => <button key={k || "none"} data-band={k || "none"} onClick={() => set("band", k, false)} style={{ ...btn((b.band || "") === k ? "ink" : "secondary"), padding: "4px 10px" }}>{l}</button>)}</div>
+      <div style={{ ...TT.caption, color: TC.muted, marginTop: 4 }}>Give neighbouring blocks the same band to make one section.</div>
     </div>
+  );
+  const pad = b.type !== "spacer" && b.type !== "html" && (
+    <>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <NumField label="Space above" value={b.padTop} min={0} max={120} onChange={v => set("padTop", v)} />
+        <NumField label="Space below" value={b.padBottom} min={0} max={120} onChange={v => set("padBottom", v)} />
+      </div>
+      {band}
+    </>
   );
   switch (b.type) {
     case "image": return (
@@ -295,6 +318,7 @@ function BlockProps({ block: b, settings, onChange }) {
         <div><span style={label}>Link (optional)</span><input value={b.href} onChange={e => set("href", e.target.value)} placeholder="https://" style={inputStyle()} /></div>
         <RangeField label="Width" value={b.width} min={10} max={100} unit="%" onChange={v => set("width", v)} />
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}><AlignField value={b.align} onChange={v => set("align", v, false)} /><NumField label="Corner radius" value={b.radius} min={0} max={40} onChange={v => set("radius", v)} /></div>
+        <Toggle label="Edge to edge" value={!!b.bleed} onChange={v => set("bleed", v, false)} />
         {pad}
       </div>);
     case "heading": return (
@@ -320,11 +344,42 @@ function BlockProps({ block: b, settings, onChange }) {
         <div><span style={label}>Link</span><input data-prop-href value={b.href} onChange={e => set("href", e.target.value)} placeholder="https://" style={inputStyle()} /></div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}><AlignField value={b.align} onChange={v => set("align", v, false)} /><Toggle label="Full width" value={b.full} onChange={v => set("full", v, false)} /></div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}><ColorField label="Button" value={b.bg} fallback={settings.buttonBg} onChange={v => set("bg", v)} /><ColorField label="Label" value={b.color} fallback={settings.buttonColor} onChange={v => set("color", v)} /></div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}><NumField label="Corner radius" value={b.radius} min={0} max={30} onChange={v => set("radius", v)} /><NumField label="Font size" value={b.size} min={11} max={24} onChange={v => set("size", v)} /></div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}><NumField label="Corner radius" value={b.radius} min={0} max={999} onChange={v => set("radius", v)} /><NumField label="Font size" value={b.size} min={11} max={24} onChange={v => set("size", v)} /></div>
         {pad}
       </div>);
     case "divider": return (<div style={section}><ColorField label="Line colour" value={b.color} onChange={v => set("color", v)} /><NumField label="Thickness" value={b.thickness} min={1} max={8} onChange={v => set("thickness", v)} />{pad}</div>);
-    case "spacer": return (<div style={section}><RangeField label="Height" value={b.height} min={4} max={120} unit="px" onChange={v => set("height", v)} /></div>);
+    case "spacer": return (<div style={section}><RangeField label="Height" value={b.height} min={4} max={120} unit="px" onChange={v => set("height", v)} />{band}</div>);
+    case "eyebrow": return (
+      <div style={section}>
+        <div><span style={label}>Text</span><input data-prop-text value={b.text} onChange={e => set("text", e.target.value)} style={inputStyle()} autoFocus /><div style={{ ...TT.caption, color: TC.muted, marginTop: 4 }}>A short label above a headline, after a small accent dot.</div></div>
+        <AlignField value={b.align} onChange={v => set("align", v, false)} />
+        {pad}
+      </div>);
+    case "cues": case "facts": {
+      const [ka, kb, la, lb] = b.type === "cues" ? ["h", "p", "Title", "Line"] : ["k", "v", "Label", "Value"];
+      return (
+        <div style={section}>
+          {b.items.map((it, i) => (
+            <div key={i} style={tile({ padding: 8, background: TC.bg, display: "grid", gap: 6 })}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ ...TT.caption, color: TC.muted, flex: 1 }}>{b.type === "cues" ? String(i + 1).padStart(2, "0") : `Row ${i + 1}`}</span>
+                <button onClick={() => setItems(b.items.filter((_, j) => j !== i))} style={{ ...btn("tertiary"), padding: 4 }} title="Remove"><X size={14} strokeWidth={1.5} /></button>
+              </div>
+              <input value={it[ka] || ""} onChange={e => setItems(b.items.map((x, j) => (j === i ? { ...x, [ka]: e.target.value } : x)))} placeholder={la} style={inputStyle()} />
+              <textarea value={it[kb] || ""} onChange={e => setItems(b.items.map((x, j) => (j === i ? { ...x, [kb]: e.target.value } : x)))} placeholder={lb} rows={2} style={inputStyle({ resize: "vertical" })} />
+            </div>
+          ))}
+          <button onClick={() => setItems([...b.items, { [ka]: "", [kb]: "" }])} style={{ ...btn("secondary"), justifySelf: "start" }}><Plus size={13} strokeWidth={1.5} /> {b.type === "cues" ? "Cue" : "Row"}</button>
+          {pad}
+        </div>);
+    }
+    case "quote": return (
+      <div style={section}>
+        <div><span style={label}>Quote</span><textarea data-prop-text value={b.text} onChange={e => set("text", e.target.value)} rows={4} style={inputStyle({ resize: "vertical" })} autoFocus /></div>
+        <div><span style={label}>Name</span><input value={b.name} onChange={e => set("name", e.target.value)} style={inputStyle()} /></div>
+        <div><span style={label}>Title and company</span><input value={b.role} onChange={e => set("role", e.target.value)} style={inputStyle()} /></div>
+        {pad}
+      </div>);
     case "columns": return (
       <div style={section}>
         {b.cells.map((cell, i) => (
@@ -373,6 +428,7 @@ function BlockProps({ block: b, settings, onChange }) {
   }
   function patchCell(i, patch) { onChange({ cells: b.cells.map((c, j) => (j === i ? { ...c, ...patch } : c)) }, `cell${i}`); }
   function setLinks(links) { onChange({ links }, "links"); }
+  function setItems(items) { onChange({ items }, "items"); }
 }
 
 // ---- fields -----------------------------------------------------------------------------------------

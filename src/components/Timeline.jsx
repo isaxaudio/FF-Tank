@@ -4,7 +4,7 @@
 // labels so nobody reads them as sent outreach.
 import React, { useEffect, useMemo, useState } from "react";
 import { c as TC, t as TT, pill, inputStyle, btn } from "../tokens.js";
-import { StickyNote, Phone, Users, Mail, MailCheck, MessageSquare, Radar, ThumbsUp, GitBranch, ListTodo, CheckSquare, CalendarCheck, Building2, UserPlus, ArrowUpRight, Merge, ArrowDownLeft, Clock, ListOrdered, LogOut } from "lucide-react";
+import { StickyNote, Phone, Users, Mail, MailCheck, MessageSquare, Radar, ThumbsUp, GitBranch, ListTodo, CheckSquare, CalendarCheck, Building2, UserPlus, ArrowUpRight, Merge, ArrowDownLeft, Clock, ListOrdered, LogOut, Globe } from "lucide-react";
 import { listActivities, ACTIVITY_LABEL } from "../lib/activities.js";
 import { OUTCOME_LABEL } from "../lib/status.js";
 import { listMessages, markReplied } from "../lib/email.js";
@@ -15,9 +15,9 @@ import EnrollDialog from "./EnrollDialog.jsx";
 import TasksPanel from "./TasksPanel.jsx";
 import { Card } from "./RecordPage.jsx";
 
-const ICON = { note: StickyNote, call: Phone, meeting: Users, email_draft: Mail, email_sent: MailCheck, email_reply: MailCheck, slack_handoff: MessageSquare, signal: Radar, feedback: ThumbsUp, stage_change: GitBranch, task_created: ListTodo, task_done: CheckSquare, flex_booking: CalendarCheck, company_created: Building2, contact_created: UserPlus, promoted: ArrowUpRight, merged: Merge, sequence_enrolled: ListOrdered, sequence_exited: LogOut };
-const TONE = { email_sent: "evergreen", email_reply: "evergreen", flex_booking: "evergreen", slack_handoff: "ocean", email_draft: "sand", signal: "iris", feedback: "pebble", stage_change: "ocean", task_done: "evergreen", promoted: "ocean", sequence_enrolled: "iris", sequence_exited: "pebble" };
-const CHIPS = [["all", "All", null], ["note", "Notes", ["note"]], ["call", "Calls", ["call"]], ["meeting", "Meetings", ["meeting"]], ["email", "Email", ["email_draft", "email_sent", "email_reply"]], ["task", "Tasks", ["task_created", "task_done"]], ["sequence", "Sequences", ["sequence_enrolled", "sequence_exited"]], ["other", "Other", ["slack_handoff", "signal", "feedback", "stage_change", "flex_booking", "company_created", "contact_created", "promoted", "merged"]]];
+const ICON = { note: StickyNote, call: Phone, meeting: Users, email_draft: Mail, email_sent: MailCheck, email_reply: MailCheck, slack_handoff: MessageSquare, signal: Radar, feedback: ThumbsUp, stage_change: GitBranch, task_created: ListTodo, task_done: CheckSquare, flex_booking: CalendarCheck, company_created: Building2, contact_created: UserPlus, promoted: ArrowUpRight, merged: Merge, sequence_enrolled: ListOrdered, sequence_exited: LogOut, form_submission: Globe };
+const TONE = { email_sent: "evergreen", email_reply: "evergreen", flex_booking: "evergreen", slack_handoff: "ocean", email_draft: "sand", signal: "iris", feedback: "pebble", stage_change: "ocean", task_done: "evergreen", promoted: "ocean", sequence_enrolled: "iris", sequence_exited: "pebble", form_submission: "ocean" };
+const CHIPS = [["all", "All", null], ["note", "Notes", ["note"]], ["call", "Calls", ["call"]], ["meeting", "Meetings", ["meeting"]], ["email", "Email", ["email_draft", "email_sent", "email_reply", "form_submission"]], ["task", "Tasks", ["task_created", "task_done"]], ["sequence", "Sequences", ["sequence_enrolled", "sequence_exited"]], ["other", "Other", ["slack_handoff", "signal", "feedback", "stage_change", "flex_booking", "company_created", "contact_created", "promoted", "merged"]]];
 
 const when = ts => {
   const d = new Date(ts), diff = Date.now() - d.getTime();

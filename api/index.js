@@ -7,6 +7,7 @@ const replies = require('../lib/server/replies.cjs');
 const flexjobs = require('../lib/server/flexjobs.cjs');
 const worker = require('../lib/server/worker.cjs');
 const sales = require('../lib/server/sales.cjs');
+const webform = require('../lib/server/webform.cjs');
 const { wrap, signedBody } = require('../lib/server/http.cjs');
 
 // No Anthropic API calls from this server: model work runs through Claude Code on the Mac mini (scripts/score-leads.mjs).
@@ -86,12 +87,13 @@ const logRun = (handler, provider, model, inT, outT, durationMs, success) => {
 };
 
 // Access boundaries. Every service needs a signed-in user or the scheduler secret before it runs,
-// except the three that are reached from outside and validate their own input (lib/server/auth.cjs).
-const PUBLIC_SERVICES = new Set(['gmail-auth', 'resend-webhook', 'unsubscribe']);
+// except the four that are reached from outside and validate their own input (lib/server/auth.cjs; webflow-form
+// checks its URL key, lib/server/webform.cjs).
+const PUBLIC_SERVICES = new Set(['gmail-auth', 'resend-webhook', 'unsubscribe', 'webflow-form']);
 const SERVICES = ['apollo', 'tavily', 'supabase', 'qualify',
   'gmail-draft', 'gmail-send', 'gmail-auth', 'gmail-connect', 'gmail-accounts', 'sequence-run', 'reply-check', 'flex-candidates',
   'campaign-send', 'campaign-audience', 'campaign-email', 'template-test', 'today-feed', 'rebooking', 'app-settings', 'resend-webhook', 'unsubscribe', 'worker-status', 'worker-recover', 'send-lead', 'enrich-lead', 'vps',
-  'sales-notes', 'apollo-company', 'apollo-person', 'flex-probe', 'exa', 'firecrawl'];
+  'sales-notes', 'apollo-company', 'apollo-person', 'flex-probe', 'exa', 'firecrawl', 'webflow-form', 'webflow-form-url'];
 
 module.exports = wrap(async (req, res) => {
   const service = req.query.service || '';
@@ -118,6 +120,8 @@ module.exports = wrap(async (req, res) => {
       case 'campaign-email':    return await handleCampaignEmail(req, res);
       case 'today-feed':        return await handleTodayFeed(req, res);
       case 'rebooking':         return await handleRebooking(req, res);
+      case 'webflow-form':      return await handleWebflowForm(req, res);
+      case 'webflow-form-url':  return await handleWebflowFormUrl(req, res);
       case 'app-settings':      return await handleAppSettings(req, res);
       case 'template-test':     return await handleTemplateTest(req, res);
       case 'resend-webhook':    return await handleResendWebhook(req, res);
@@ -742,6 +746,24 @@ async function handleTodayFeed(req, res) {
     const scope = ['mine', 'unassigned', 'everyone'].includes(b.scope) ? b.scope : 'mine';
     return res.json(await sales.todayFeed({ me, scope, horizonDays: Math.min(60, Math.max(1, Number(b.horizonDays) || 14)) }));
   } catch (e) { return res.status(e.status || 500).json({ error: e.message }); }
+}
+// Website form submissions from Webflow (PR 6). Public: the URL key (an HMAC of CRON_SECRET) is the check. A wrong
+// key answers 401; anything after that answers 200 so Webflow does not retry a submission we chose to skip.
+async function handleWebflowForm(req, res) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (!webform.keyOk(req.query.key)) return res.status(401).json({ error: 'Unauthorized' });
+  try {
+    const { team } = await sales.settings();
+    return res.json(await webform.ingest(req.body || {}, { owner: team[0] || null }));
+  } catch (e) { console.error('webflow-form', e.message); return res.status(500).json({ error: 'Could not record the submission' }); }
+}
+// The address to register as Webflow's form_submission webhook, key included (a signed-in person only), so the key
+// is never copied out of the server's environment by hand.
+async function handleWebflowFormUrl(req, res) {
+  if (!(await requireUser(req, res))) return;
+  const key = webform.formKey(); if (!key) return res.status(500).json({ error: 'CRON_SECRET is not set' });
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  return res.json({ url: `https://${host}/api/index?service=webflow-form&key=${key}` });
 }
 // The rebooking review queue (PR 3): recommendations with their citations, and the decisions a person records.
 async function handleRebooking(req, res) {

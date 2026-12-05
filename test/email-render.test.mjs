@@ -61,3 +61,23 @@ test('a plain-text email gets a text footer and keeps line breaks', () => {
   const out = campaigns.render(body, { first_name: '', unsubscribe_url: 'https://ff.test/u/x' }, false);
   assert.equal(out, 'Hi there,\n\nSee you soon.\n\nUnsubscribe: https://ff.test/u/x\n1 Elm St');
 });
+
+test('the Fat Fish site look: night bands swap colours, cue/facts/quote/eyebrow blocks compile, old designs gain an empty band', async () => {
+  const { SITE_SETTINGS, bandSettings } = await import('../src/lib/newsletter.js');
+  const design = { v: 1, settings: { ...SITE_SETTINGS }, blocks: [
+    newBlock('eyebrow', { band: 'night', text: 'Atlanta' }), newBlock('heading', { band: 'night', text: 'See you' }),
+    newBlock('cues'), newBlock('facts'), newBlock('quote', { band: 'soft' }), newBlock('spacer', { band: 'night' }),
+  ] };
+  const html = compile(design);
+  assert.match(html, /bgcolor="#101820"/, 'night band paints its row');
+  assert.match(html, /color:#05C3DE;font-size:10px;">&#9679;/, 'eyebrow chip dot uses the teal accent on night');
+  assert.match(html, />01</, 'cue numbers');
+  assert.match(html, /color:#DA291C|bgcolor="#DA291C"/, 'red accent on paper');
+  assert.match(html, /bgcolor="#E7E4DA"/, 'soft band');
+  assert.doesNotMatch(html, /<style[^>]*>[^<]*\{\{/, 'no tokens in styles');
+  assert.equal(bandSettings('night', SITE_SETTINGS).buttonBg, SITE_SETTINGS.nightColor, 'buttons invert on night');
+  const old = normalizeDesign({ blocks: [{ type: 'text', html: '<p>x</p>' }, { type: 'cues', items: [{ h: 'a', p: 'b' }] }] });
+  assert.equal(old.blocks[0].band, '');
+  assert.equal(old.blocks[1].items.length, 1);
+  assert.ok(STARTERS.find(s => s.id === 'site')?.settings, 'site starter carries its settings');
+});
