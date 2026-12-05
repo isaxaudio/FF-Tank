@@ -523,6 +523,33 @@ Cornerstone, WEBB or venue AV by reaching them at the right moment with a low-ri
   12 companies created, 22 filled; target companies without an owner were assigned to Isaac.
 - **Verify.** `scripts/verify-pr5.mjs` (18 checks, throwaway `ZZ PR5` rows, cleans up; preview on 4174, API on 3001).
 
+## Sales engine (PR 6, migrations 017–018)
+- **Website forms → CRM.** Webflow's `form_submission` webhook posts to `service=webflow-form&key=…` (public; the key
+  is an HMAC of CRON_SECRET, `webform.formKey()`; a signed-in person gets the full URL from `service=webflow-form-url`,
+  so the key is never copied by hand). `lib/server/webform.cjs` classifies by form name: inquiry (default) → contact
+  (one per email, blanks filled), company (name, then work-email domain, else created), `form_submission` activity
+  (source webflow, external_id = submission id, so replays are no-ops) and a high-priority task due that day owned by
+  the company/contact owner or `app_settings.team[0]`; RSVP → contact + activity, no task; freelancer RSVPs, the golf
+  template and test submissions are skipped. A form never grants marketing consent. Live site: "Fat Fish Media (New
+  Design)", fatfishmedia.com. Tests: `test/webform.test.cjs`.
+- **AI-drafted window emails.** `scripts/draft-window-emails.mjs` (Mac mini, 06:45, `install-mini-jobs.sh`; Claude Code
+  on the subscription, model `DRAFT_MODEL` default sonnet, no tools/MCP) drafts one email per show-calendar row that
+  needs action and has no draft for that edition, to the best contact (`windowdraft.pickContact`: event/experience
+  titles first; none → greets `{{first_name}}`). Rules and the allowed proof points are in `lib/server/windowdraft.cjs`
+  (no invented facts, no competitor names, one offer, one ask, 70–130 words). Saved to `outreach_drafts` (signal
+  show_window, flagship_event_id, window_edition; one open draft per show and edition). Today and the show calendar
+  show "Review email" (`src/components/WindowEmail.jsx`): the composer opens pre-filled (`initialSubject/initialBody`);
+  sending marks the draft sent and creates a follow-up task 4 days out with the calendar mark; × sets it aside
+  (`dismissed_at`). Nothing is ever sent without a person. Log: ~/Library/Logs/ff-tank-window-drafts.log, job_state
+  `window_drafts`. Tests: `test/windowdraft.test.cjs`.
+- **Deal credit.** `deals.sourced_by_kind` (producer | partner | client_referral | website | outbound | other) and
+  `deals.sourced_by` (who), on the new-deal form and the deal page; finder's and referral fees are paid from them.
+- **This week** (Today, `src/lib/scorecard.js`, `test/scorecard.test.mjs`): personal emails (one-to-one, sent; not
+  sequence or campaign) /25, meetings /3, new deals /2, proposals (deals moved to proposal, once each) /1, offers
+  delivered /1, website inquiries with how many were answered. Monday–Sunday in the business zone; mine or everyone.
+- **Verify.** `scripts/verify-pr6.mjs` (12 checks; the local API needs `.env.local` loaded: `set -a; . ./.env.local;
+  set +a; npx vercel dev --listen 3001`).
+
 ## Newsletter builder (CRM rebuild step 10, see CRM-PLAN.md)
 Outreach → Templates → New newsletter opens `src/components/NewsletterBuilder.jsx`; the model and the email-safe HTML
 compiler are in `src/lib/newsletter.js`. A newsletter is an `email_templates` row of kind campaign with `design`

@@ -10,6 +10,7 @@ import { STAGE_LABEL } from "../lib/deals.js";
 import { fmtDay } from "../lib/time.js";
 import { useIsPhone } from "../lib/viewport.js";
 import CompanyPicker from "../components/CompanyPicker.jsx";
+import WindowEmail from "../components/WindowEmail.jsx";
 
 const FILTERS = [["action", "Needs action"], ["open", "Window open"], ["hold", "Hold"], ["all", "All shows"]];
 const label = { ...TT.label, marginBottom: 6, display: "block" };
@@ -82,8 +83,10 @@ export default function ShowCalendar({ onNavigate, onCreated, NewDealForm }) {
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 {r.deal && <button type="button" className="ff-linkbtn" onClick={() => onNavigate?.("deals", { dealId: r.deal.id })} style={{ ...TT.caption, color: TC.link }}>Deal: {r.deal.name} · {STAGE_LABEL[r.deal.stage]}</button>}
                 {r.task && <span style={{ ...TT.caption, color: TC.sub }}><Check size={12} strokeWidth={1.5} style={{ verticalAlign: -2 }} /> Task: {r.task.title}{r.task.due_date ? ` · due ${fmtDay(r.task.due_date)}` : ""}</span>}
+                {r.draft && <span style={{ ...TT.caption, color: TC.sub }}>Email drafted{r.draft.contact_name ? ` to ${r.draft.contact_name}` : ", no contact named yet"}</span>}
                 <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
-                  {r.needsAction && <button type="button" data-window-task={r.id} disabled={busy === r.id} onClick={() => act(r.id, () => createWindowTask(r), "Task created for today")} style={{ ...btn("primary"), padding: "4px 10px" }}><Plus size={14} strokeWidth={1.5} /> Task</button>}
+                  {r.needsAction && <WindowEmail row={r} onDone={m => { flash(m); load(); }} onError={setErr} />}
+                  {r.needsAction && <button type="button" data-window-task={r.id} disabled={busy === r.id} onClick={() => act(r.id, () => createWindowTask(r), "Task created for today")} style={{ ...btn(r.draft ? "secondary" : "primary"), padding: "4px 10px" }}><Plus size={14} strokeWidth={1.5} /> Task</button>}
                   {!r.deal && NewDealForm && <button type="button" data-window-deal={r.id} onClick={() => setCreating(creating === r.id ? null : r.id)} style={{ ...btn("secondary"), padding: "4px 10px" }}><Plus size={14} strokeWidth={1.5} /> Deal</button>}
                 </div>
               </div>
