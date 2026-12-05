@@ -14,6 +14,8 @@ import { STAGE_LABEL, STAGE_TONE } from "../lib/deals.js";
 import { connectedSenders } from "../lib/sequences.js";
 import { loadFeed, handleReply, assignItem, rescheduleItem, SCOPES } from "../lib/today.js";
 import { loadCalendar, createWindowTask, WINDOW_LABEL, WINDOW_TONE } from "../lib/showCalendar.js";
+import WindowEmail from "../components/WindowEmail.jsx";
+import { loadScorecard } from "../lib/scorecard.js";
 import { fmtDay, relDay, dayRange, businessZone } from "../lib/time.js";
 import { Card, Empty } from "../components/RecordPage.jsx";
 import { useIsPhone } from "../lib/viewport.js";
@@ -39,7 +41,7 @@ export default function Today({ onNavigate, WeeklyBrief, db: legacyDb, onSearch 
     try {
       const t = todayStr(); const { start, end } = dayRange(t); const since14 = new Date(Date.now() - 14 * 864e5).toISOString();
       const ownerQ = s === "everyone" ? {} : s === "unassigned" ? { owner: "is.null" } : { owner: `eq.${me()}` };
-      const [f, dueToday, meetingsDue, meetingsHeld, reviews, bookings, handoff, seqFailed, senders, calendar] = await Promise.all([
+      const [f, dueToday, meetingsDue, meetingsHeld, reviews, bookings, handoff, seqFailed, senders, calendar, score] = await Promise.all([
         loadFeed(s),
         db.select("tasks", { kind: "eq.crm", completed_at: "is.null", due_date: `eq.${t}`, ...ownerQ, select: "*,companies(id,name),contacts(id,name),deals(id,name)", order: "created_at.asc", limit: 200 }),
         db.select("activities", { type: "eq.meeting", due_at: `gte.${start}`, and: `(due_at.lt.${end})`, select: "id,subject,body,due_at,occurred_at,contacts(name),companies(id,name),deals(id,name)", order: "due_at.asc" }),
@@ -50,9 +52,10 @@ export default function Today({ onNavigate, WeeklyBrief, db: legacyDb, onSearch 
         db.count("sequence_enrollments", { status: "eq.failed", ended_at: `gte.${since14}` }).catch(() => 0),
         connectedSenders().catch(() => []),
         loadCalendar().catch(() => null),
+        loadScorecard({ scope: s, me: me() }).catch(() => null),
       ]);
       const seen = new Set(); const meetings = [...(meetingsDue || []), ...(meetingsHeld || [])].filter(m => !seen.has(m.id) && seen.add(m.id));
-      setFeed(f); setExtra({ dueToday: dueToday || [], meetings, counts: { reviews: reviews || 0, bookings: bookings || 0, handoff: handoff || 0, seqFailed: seqFailed || 0 }, replyOff: (senders || []).filter(a => !a.replies_ok).length, windows: (calendar?.rows || []).filter(r => r.needsAction && (s === "everyone" || (s === "unassigned" ? !r.companies?.owner : !r.companies?.owner || r.companies.owner === me()))) });
+      setFeed(f); setExtra({ dueToday: dueToday || [], meetings, counts: { reviews: reviews || 0, bookings: bookings || 0, handoff: handoff || 0, seqFailed: seqFailed || 0 }, replyOff: (senders || []).filter(a => !a.replies_ok).length, score, windows: (calendar?.rows || []).filter(r => r.needsAction && (s === "everyone" || (s === "unassigned" ? !r.companies?.owner : !r.companies?.owner || r.companies.owner === me()))) });
     } catch (e) { setErr(e.message); }
     setLoading(false);
   }
@@ -125,7 +128,8 @@ export default function Today({ onNavigate, WeeklyBrief, db: legacyDb, onSearch 
                   <FeedRow key={r.id} data-feed-window={r.id} icon={CalendarDays} tone={WINDOW_TONE[r.window.state]} badge={WINDOW_LABEL[r.window.state]}
                     title={r.companies?.name || r.name} detail={`${r.name}${r.incumbent ? ` · incumbent ${r.incumbent}` : ""} · ${r.window.reason}`} owner={r.companies?.owner || null} due={r.window.to} dueLabel="window closes"
                     onOpen={() => onNavigate("companies", { companyId: r.company_id })} phone={phone}
-                    actions={<button type="button" data-window-task={r.id} onClick={() => act(() => createWindowTask(r), "Task created for today")} style={{ ...btn("secondary"), padding: "4px 10px" }}><Plus size={13} strokeWidth={1.5} /> Task</button>} />
+                    nextAction={r.draft ? `Email drafted${r.draft.contact_name ? ` to ${r.draft.contact_name}` : ", no contact named yet"}` : null}
+                    actions={<><WindowEmail row={r} onDone={m => { flash(m); load(scope); }} onError={setErr} /><button type="button" data-window-task={r.id} onClick={() => act(() => createWindowTask(r), "Task created for today")} style={{ ...btn("secondary"), padding: "4px 10px" }}><Plus size={13} strokeWidth={1.5} /> Task</button></>} />
                 ))}
                 {(extra?.windows || []).length > 8 && <button type="button" data-windows-more className="ff-linkbtn" onClick={() => onNavigate("deals", { calendar: true })} style={{ ...TT.caption, color: TC.link, marginTop: 8 }}>{extra.windows.length - 8} more in the show calendar</button>}
               </Card>
@@ -141,6 +145,16 @@ export default function Today({ onNavigate, WeeklyBrief, db: legacyDb, onSearch 
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {extra?.score && <Card title="This week" note={`since ${fmtDay(extra.score.start)} · ${scope === "everyone" ? "everyone" : "you"}`}>
+                {extra.score.rows.map(r => (
+                  <div key={r.key} data-score={r.key} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 0", borderBottom: `1px solid ${TC.lineSoft}` }}>
+                    <span style={{ ...TT.body2, color: TC.ink, flex: 1 }}>{r.label}</span>
+                    {r.detail && <span style={{ ...TT.caption, color: TC.muted }}>{r.detail}</span>}
+                    <b style={{ ...TT.body2Med, color: TC.ink }}>{r.value}{r.target != null && <span style={{ color: TC.muted, fontWeight: 400 }}> / {r.target}</span>}</b>
+                    {r.target != null && <span style={pill(r.met ? "evergreen" : "outline")}>{r.met ? "met" : "to go"}</span>}
+                  </div>
+                ))}
+              </Card>}
               <Card title="Due today" note={extra?.dueToday?.length ? `${extra.dueToday.length}` : ""}>
                 {!loading && !(extra?.dueToday || []).length && <Empty>No task is due today.</Empty>}
                 {(extra?.dueToday || []).map(x => (
