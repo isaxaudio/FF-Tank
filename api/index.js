@@ -804,18 +804,18 @@ async function handleResendWebhook(req, res) {
 // /u/<token>: GET shows a one-button page; POST (the button, or List-Unsubscribe-Post one-click) unsubscribes.
 async function handleUnsubscribe(req, res) {
   const token = String(req.query.t || '');
-  const page = (title, text) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fatfish · ${title}</title><body style="font-family:-apple-system,system-ui,sans-serif;max-width:480px;margin:64px auto;padding:0 20px;color:#1c1c18;line-height:1.5"><h2 style="font-weight:600">${title}</h2><p>${text}</p>`;
+  const page = (title, text) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fat Fish Media · ${title}</title><body style="font-family:-apple-system,system-ui,sans-serif;max-width:480px;margin:64px auto;padding:0 20px;color:#1c1c18;line-height:1.5"><h2 style="font-weight:600">${title}</h2><p>${text}</p>`;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   // Previews and test sends carry /u/test: a page that explains itself and changes nothing.
   if (token === 'test') return res.send(page('Test link', 'This is the unsubscribe link as it appears in a preview or test send. Nothing happens here; the real link in a sent email unsubscribes that one person.'));
   if (req.method === 'GET') {
-    return res.send(page('Unsubscribe', 'Stop receiving marketing email from Fatfish? Your project emails and replies are not affected.') + `<form method="post" action="/u/${encodeURIComponent(token)}"><button type="submit" style="font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #1c1c18;background:#EBF212;cursor:pointer">Unsubscribe me</button></form>`);
+    return res.send(page('Unsubscribe', 'Stop receiving marketing email from Fat Fish Media? Emails about your own projects and replies are not affected.') + `<form method="post" action="/u/${encodeURIComponent(token)}"><button type="submit" style="font:inherit;padding:10px 18px;border-radius:8px;border:1px solid #1c1c18;background:#EBF212;cursor:pointer">Unsubscribe me</button></form>`);
   }
   let c;
   try { c = await campaigns.unsubscribeByToken(token, { source: 'link', campaignId: req.query.c || null, emailId: req.query.e || null }); }
   catch (e) { console.error('[unsubscribe] write failed', e.message); return res.status(500).send(page('Not done yet', 'We could not record this just now. Please try the link again in a minute, or reply to the email and we will take you off by hand.')); }
   if (!c) return res.status(404).send(page('Link not recognised', 'This unsubscribe link is not valid. Reply to the email and we will take you off by hand.'));
-  return res.send(page('You are unsubscribed', `${c.email} will not get marketing email from Fatfish again.`));
+  return res.send(page('You are unsubscribed', `${c.email} will not get marketing email from Fat Fish Media again.`));
 }
 
 function truncate(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }

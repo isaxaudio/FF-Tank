@@ -342,7 +342,7 @@ function ReviewStep({ campaign, email, content, save, flush, reload, onChanged, 
   const bodyHas = { unsubscribe: /\{\{\s*unsubscribe_url\s*\}\}/i.test(content?.body || ""), address: !!(content?.postal_address || email.postal_address) };
   const preview = useMemo(() => {
     const body = renderPreview(content?.body || "", ctx, html);
-    const footer = html ? `<p style="font-size:12px;color:#777;margin-top:24px;line-height:1.5">${bodyHas.unsubscribe ? "" : "You are receiving this because you are on Fatfish's list. <a href=\"/u/test\">Unsubscribe</a> (test link)<br>"}${esc(content?.postal_address || email.postal_address || "")}</p>` : `\n\n${bodyHas.unsubscribe ? "" : "Unsubscribe: /u/test (test link)\n"}${content?.postal_address || email.postal_address || ""}`;
+    const footer = html ? `<p style="font-size:12px;color:#777;margin-top:24px;line-height:1.5">${bodyHas.unsubscribe ? "" : "You are receiving this because you are on the Fat Fish Media list. <a href=\"/u/test\">Unsubscribe</a> (test link)<br>"}${esc(content?.postal_address || email.postal_address || "")}</p>` : `\n\n${bodyHas.unsubscribe ? "" : "Unsubscribe: /u/test (test link)\n"}${content?.postal_address || email.postal_address || ""}`;
     const withFooter = html ? (/<\/body>/i.test(body) ? body.replace(/<\/body>/i, `${footer}</body>`) : body + footer) : body + footer;
     return html ? withFooter.replace(/href="\{\{unsubscribe_url\}\}"/g, 'href="/u/test" title="Test link: unsubscribes nobody"') : `<pre style="font:14px/1.5 -apple-system,system-ui,sans-serif;white-space:pre-wrap;margin:0">${esc(withFooter)}</pre>`;
   }, [content, ctx, html, bodyHas.unsubscribe, email.postal_address]);
