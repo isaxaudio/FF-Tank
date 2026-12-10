@@ -14,19 +14,20 @@ import Sequences from "./Sequences.jsx";
 
 const TABS = [["handoff", "Handoff"], ["signals", "Signals"], ["sequences", "Sequences"], ["campaigns", "Campaigns"], ["templates", "Templates"]];
 
-export default function Prospecting({ initialTab = "handoff", views = {}, db: legacyDb, legacyProps = {}, onNavigate }) {
+export default function Prospecting({ initialTab = "handoff", views = {}, db: legacyDb, legacyProps = {}, onNavigate, simple = false }) {
   const [tab, setTab] = useState(initialTab);
   const Handoff = views.Handoff;
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, background: TC.bg }}>
-      <div style={{ padding: "14px 24px 0", display: "flex", alignItems: "center", gap: 16, borderBottom: `1px solid ${TC.line}`, background: TC.card }}>
+      {/* Simple view: the sidebar names the place (Emails, Leads…), so the tab strip is left out. */}
+      {!simple && <div style={{ padding: "14px 24px 0", display: "flex", alignItems: "center", gap: 16, borderBottom: `1px solid ${TC.line}`, background: TC.card }}>
         <div style={{ ...TT.h4, color: TC.ink, paddingBottom: 12 }}>Outreach</div>
         <div style={{ display: "flex", gap: 2 }}>
           {TABS.map(([id, l]) => (
             <button type="button" key={id} data-outreach-tab={id} aria-selected={tab === id} role="tab" onClick={() => { setTab(id); onNavigate?.("outreach", { tab: id }); }} style={{ background: "none", border: "none", borderBottom: `2px solid ${tab === id ? TC.ink : "transparent"}`, padding: "6px 10px 12px", fontSize: 13, fontWeight: tab === id ? 450 : 400, color: tab === id ? TC.ink : TC.sub, cursor: "pointer", fontFamily: "inherit" }}>{l}</button>
           ))}
         </div>
-      </div>
+      </div>}
       <div style={{ flex: 1, display: "flex", minHeight: 0 }}>
         {tab === "handoff" && Handoff && <Handoff db={legacyDb} />}
         {tab === "signals" && <SignalsTable onNavigate={onNavigate} legacyProps={legacyProps} />}

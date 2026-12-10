@@ -592,3 +592,10 @@ CREATE TABLE IF NOT EXISTS opportunity_feedback (
 
 ## Contact import (People → Import)
 CSV upload or rows pasted from a sheet → column mapping → preview → import. Rules in `src/lib/importContacts.js` (tests: `test/import-contacts.test.mjs`, headless: `scripts/verify-import.mjs`): one contact per email; existing contacts only get blank fields filled; companies match by name, then email domain, else are created (optional); unsubscribed stays unsubscribed; marketing consent only when "opted in" is ticked (consent_source `imported_list`). Contacts carry source `import` and the batch name in source_detail. Undo removes only what that import created and clears what it filled.
+
+## Simple view (2026-12-10)
+`src/lib/simple.js` (`ff:simple` in localStorage, on by default). In simple view the sidebar is Home, Emails
+(`/outreach/campaigns`), People, Leads (`/outreach/handoff`) plus a "More" group with every other screen; `/today`
+shows `src/screens/Home.jsx` (Today's three + four doors) with a link to the full Today list; Outreach hides its tab
+strip; People shows search only with a Filters button. "Show everything" / "Keep it simple" in the sidebar switch
+modes. No screen or URL was removed.

@@ -58,11 +58,12 @@ function useSequenceOptions() {
   return rows;
 }
 
-export default function People({ initialContactId = null, initialNew = false, onNavigate }) {
+export default function People({ initialContactId = null, initialNew = false, initialImport = false, simple = false, onNavigate }) {
   const [state, setState] = useUrlState(DEFAULT);
   const [refresh, setRefresh] = useState(0);
   const [showNew, setShowNew] = useState(!!initialNew);
-  const [showImport, setShowImport] = useState(false);
+  const [showImport, setShowImport] = useState(!!initialImport);
+  const [showFilters, setShowFilters] = useState(!simple);   // simple view: search only, filters one click away
   const [toast, setToast] = useState(null);
   const [busy, setBusy] = useState(false);
   const personal = useSavedViews("people");
@@ -136,16 +137,19 @@ export default function People({ initialContactId = null, initialNew = false, on
           <button type="button" data-import-open onClick={() => { setShowImport(s => !s); setShowNew(false); }} style={{ ...btn("secondary"), marginLeft: "auto" }}><Upload size={16} strokeWidth={1.5} /> Import</button>
           <button type="button" data-new-contact onClick={() => { setShowNew(s => !s); setShowImport(false); }} style={btn("primary")}><Plus size={16} strokeWidth={1.5} /> Contact</button>
         </div>
-        <div style={{ marginTop: 10 }}>
+        {showFilters && <div style={{ marginTop: 10 }}>
           <ViewTabs builtin={BUILTIN} personal={personal.views} state={state} counts={counts} onPick={v => setState({ ...DEFAULT, ...v.state })} onSave={(name, o) => personal.save(name, { ...state, page: 1 }, o)} onRemove={personal.remove} onShare={personal.setShared} onImport={async () => { const k = await personal.importBrowser(); setToast({ msg: `${k} view${k === 1 ? "" : "s"} moved to your account` }); }} />
-        </div>
+        </div>}
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
           <div style={{ position: "relative", width: 260 }}><Search size={16} strokeWidth={1.5} style={{ position: "absolute", left: 10, top: 8, color: TC.sub }} aria-hidden /><input value={state.q} onChange={e => set("q")(e.target.value)} placeholder="Search name, email, title" aria-label="Search people" style={inputStyle({ padding: "4px 8px 4px 32px" })} /></div>
+          {showFilters && <>
           <Facet name="owner" title="Owner" value={state.owner} onChange={set("owner")} options={[["all", "Any owner"], ["me", "Mine"], ["none", "No owner"], ...owners.map(o => [o, o.split("@")[0]])]} />
           <Facet name="lead" title="Lead status" value={state.lead} onChange={set("lead")} options={[["all", "Any lead status"], ...LEAD_STATUS.map(k => [k, LEAD_STATUS_LABEL[k]])]} />
           <Facet name="lifecycle" title="Lifecycle" value={state.lifecycle} onChange={set("lifecycle")} options={[["all", "Any lifecycle"], ...LIFECYCLE.map(k => [k, LIFECYCLE_LABEL[k]])]} />
           <Facet name="mkt" title="Marketing status" value={state.mkt} onChange={set("mkt")} options={[["all", "Any marketing"], ...MKT.map(k => [k, k])]} width={140} />
           <Facet name="added" title="Added" value={state.added} onChange={set("added")} options={[["all", "Added any time"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]]} width={140} />
+          </>}
+          {simple && <button type="button" data-filters-toggle aria-expanded={showFilters} onClick={() => setShowFilters(v => !v)} style={{ ...btn("secondary"), padding: "5px 12px", fontSize: 13 }}>{showFilters ? "Hide filters" : "Filters"}</button>}
           {JSON.stringify({ ...state, page: 1, sort: "" }) !== JSON.stringify(DEFAULT) && <button type="button" onClick={() => setState({ ...DEFAULT })} style={{ ...btn("tertiary"), padding: "2px 8px", fontSize: 13, color: TC.sub }}>Reset</button>}
         </div>
         {list.error && <div style={{ ...pill("rust"), marginTop: 10 }}>{list.error}</div>}

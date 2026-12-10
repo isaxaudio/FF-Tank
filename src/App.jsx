@@ -7,6 +7,8 @@ import Login from "./screens/Login.jsx";
 import People from "./screens/People.jsx";
 import Companies from "./screens/Companies.jsx";
 import Today from "./screens/Today.jsx";
+import Home from "./screens/Home.jsx";
+import { useSimple, setSimple } from "./lib/simple.js";
 import Prospecting from "./screens/Prospecting.jsx";
 import { tickIfDue as tickSequences, connectedSenders, startGmailConnect } from "./lib/sequences.js";
 import Deals from "./screens/Deals.jsx";
@@ -16,7 +18,7 @@ import CommandBar from "./components/CommandBar.jsx";
 import { currentRoute, navigate as routeTo, onRouteChange, currentSearch } from "./lib/router.js";
 import { loadSettings, saveSetting, settings as appSettings, onSettings } from "./lib/settings.js";
 import { inputStyle, btn, tile } from "./tokens.js";
-import { X, Home as IcHome, Building2, Users, Send, Bot, Settings as IcSettings, Kanban, PieChart, LogOut, Search as IcSearch } from "lucide-react";
+import { X, Home as IcHome, Building2, Users, Send, Bot, Settings as IcSettings, Kanban, PieChart, LogOut, Search as IcSearch, Mail, Sparkles, MoreHorizontal, ChevronDown, ChevronRight, Zap, FileText, Radar } from "lucide-react";
 const FONT = TF.sans;
 
 export class ErrorBoundary extends React.Component {
@@ -775,6 +777,22 @@ const NAV = [
   { id: "outreach", label: "Outreach", icon: Send },
   { id: "reports", label: "Reports", icon: PieChart },
 ];
+// Simple view (src/lib/simple.js): four plain doors, everything else under "More". Same screens, same URLs.
+const SIMPLE_NAV = [
+  { id: "home", label: "Home", icon: IcHome, to: ["today", {}], on: (a) => a === "today" },
+  { id: "emails", label: "Emails", icon: Mail, to: ["outreach", { tab: "campaigns" }], on: (a, p) => a === "outreach" && p.tab === "campaigns" },
+  { id: "people", label: "People", icon: Users, to: ["people", {}], on: (a) => a === "people" },
+  { id: "leads", label: "Leads", icon: Sparkles, to: ["outreach", { tab: "handoff" }], on: (a, p) => a === "outreach" && (p.tab || "handoff") === "handoff" },
+];
+const SIMPLE_MORE = [
+  { id: "companies", label: "Companies", icon: Building2, to: ["companies", {}], on: (a) => a === "companies" },
+  { id: "deals", label: "Deals", icon: Kanban, to: ["deals", {}], on: (a) => a === "deals" },
+  { id: "reports", label: "Reports", icon: PieChart, to: ["reports", {}], on: (a) => a === "reports" },
+  { id: "signals", label: "All lead signals", icon: Radar, to: ["outreach", { tab: "signals" }], on: (a, p) => a === "outreach" && p.tab === "signals" },
+  { id: "sequences", label: "Follow-up series", icon: Zap, to: ["outreach", { tab: "sequences" }], on: (a, p) => a === "outreach" && p.tab === "sequences" },
+  { id: "templates", label: "Saved emails", icon: FileText, to: ["outreach", { tab: "templates" }], on: (a, p) => a === "outreach" && p.tab === "templates" },
+  { id: "automation", label: "Behind the scenes", icon: Bot, to: ["automation", {}], on: (a) => a === "automation" },
+];
 const PAGE_TITLE = { today: "Today", people: "People", companies: "Companies", deals: "Deals", outreach: "Outreach", reports: "Reports", automation: "Automation" };
 // Old screen ids still used by the legacy brief and Flex views map onto the current nav.
 const NAV_ALIAS = { relationships: ["companies"], pipeline: ["deals"], prospecting: ["outreach"], handoff: ["outreach", { tab: "handoff" }], scout: ["outreach", { tab: "signals" }], prospector: ["outreach", { tab: "signals" }], brief: ["today"], builder: ["today"], publisher: ["today"] };
@@ -914,6 +932,9 @@ function FFTank({ onSignOut }) {
   const activeId = route.screen, navParams = route.params;
   useEffect(() => onRouteChange(setRoute), []);
   const [showSettings, setShowSettings] = useState(false);
+  const simple = useSimple();
+  const [fullDay, setFullDay] = useState(false);          // simple view: Home, or the full day list when asked for
+  const [moreOpen, setMoreOpen] = useState(false);
   const [senders, setSenders] = useState(null);
   useEffect(() => { const open = () => setShowSettings(true); window.addEventListener("ff:open-settings", open); return () => window.removeEventListener("ff:open-settings", open); }, []);
   useEffect(() => { if (showSettings) connectedSenders().then(setSenders).catch(() => setSenders([])); }, [showSettings]);
@@ -937,10 +958,27 @@ function FFTank({ onSignOut }) {
     return () => { on = false; };
   }, [activeId]);
 
+  const simpleItem = [...SIMPLE_NAV, ...SIMPLE_MORE].find(i => i.on(activeId, navParams));
+  const inMore = SIMPLE_MORE.some(i => i.on(activeId, navParams));
+  const goItem = item => { setFullDay(false); setMoreOpen(false); navTo(item.to[0], item.to[1]); };
+  const navRow = (item, compact) => { const on = item.on(activeId, navParams); const Icon = item.icon; return (
+    <a key={item.id} href="#" data-nav={item.id} aria-current={on ? "page" : undefined} onClick={e => { e.preventDefault(); goItem(item); }}
+      style={{ display: "flex", alignItems: "center", gap: 12, padding: compact ? "6px 10px" : "10px 12px", borderRadius: 10, cursor: "pointer", marginBottom: 2, background: on ? TC.navSelected : "transparent", color: on ? TC.ink : TC.sub, textDecoration: "none" }}
+      onMouseEnter={e => { if (!on) e.currentTarget.style.background = TC.navHover; }} onMouseLeave={e => { if (!on) e.currentTarget.style.background = "transparent"; }}>
+      <Icon size={compact ? 16 : 18} strokeWidth={1.5} style={{ flexShrink: 0 }} />
+      <span style={{ flex: 1, fontSize: compact ? 13 : 15, lineHeight: "20px", fontWeight: on ? 550 : 400 }}>{item.label}</span>
+      {item.id === "leads" && scoutSignalCount ? <span style={{ fontSize: 12, color: TC.muted }}>{scoutSignalCount}</span> : null}
+    </a>
+  ); };
+
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: TC.bg, color: TC.ink, fontFamily: FONT, fontSize: 13 }}>
       <style>{`
         .ff-tab-bar { display: none; }
+        .ff-more-sheet { display: none; }
+        @media (max-width: 760px) { .ff-more-sheet { display: block; } }
+        .ff-door { transition: transform 140ms ease, box-shadow 140ms ease; }
+        .ff-door:hover { transform: translateY(-2px); box-shadow: 0 4px 9px rgba(0,0,0,0.09); }
         @media (max-width: 760px) {
           .ff-sidebar { display: none !important; }
           .ff-tab-bar { display: flex !important; height: calc(56px + env(safe-area-inset-bottom)) !important; padding-bottom: env(safe-area-inset-bottom) !important; }
@@ -972,7 +1010,7 @@ function FFTank({ onSignOut }) {
       `}</style>
 
       <div className="ff-topbar" style={{ padding: "0 24px", height: 52, borderBottom: `1px solid ${TC.line}`, background: TC.card, display: "flex", alignItems: "center", gap: 16, flexShrink: 0 }}>
-        <span style={{ fontSize: 15, fontWeight: 450, color: TC.ink }}>{PAGE_TITLE[activeId] || "FF Tank"}</span>
+        <span style={{ fontSize: 15, fontWeight: 450, color: TC.ink }}>{simple ? (simpleItem?.label || PAGE_TITLE[activeId] || "FF Tank") : (PAGE_TITLE[activeId] || "FF Tank")}</span>
         <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
           <button onClick={openSearch} title="Search people, companies and deals (⌘K or /)" className="ff-search"
             style={{ display: "flex", alignItems: "center", gap: 8, height: 32, padding: "0 10px", minWidth: 240, background: TC.bg, border: `1px solid ${TC.lineStrong}`, borderRadius: 8, color: TC.muted, fontSize: 13, fontFamily: "inherit", cursor: "text" }}>
@@ -1030,7 +1068,15 @@ function FFTank({ onSignOut }) {
               <div style={{ fontSize: 12, fontWeight: 400, color: TC.muted }}>Fatfish</div>
             </div>
           </div>
-          {NAV.map(item => { const on = activeId === item.id; const Icon = item.icon; const badge = item.id === "prospecting" ? scoutSignalCount : null; return (
+          {simple && <>
+            {SIMPLE_NAV.map(item => navRow(item, false))}
+            <button type="button" data-nav-more aria-expanded={moreOpen || inMore} onClick={() => setMoreOpen(o => !o)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderRadius: 10, cursor: "pointer", background: "transparent", border: "none", color: TC.sub, fontFamily: "inherit", textAlign: "left", marginTop: 6 }}>
+              {(moreOpen || inMore) ? <ChevronDown size={18} strokeWidth={1.5} /> : <ChevronRight size={18} strokeWidth={1.5} />}<span style={{ fontSize: 15, lineHeight: "20px" }}>More</span>
+            </button>
+            {(moreOpen || inMore) && <div style={{ paddingLeft: 8 }}>{SIMPLE_MORE.map(item => navRow(item, true))}</div>}
+            <button type="button" data-simple-off onClick={() => setSimple(false)} style={{ marginTop: "auto", display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 8, cursor: "pointer", background: "transparent", border: "none", color: TC.muted, fontFamily: "inherit", fontSize: 12.5, textAlign: "left" }}>Show everything</button>
+          </>}
+          {!simple && NAV.map(item => { const on = activeId === item.id; const Icon = item.icon; const badge = item.id === "prospecting" ? scoutSignalCount : null; return (
             <a key={item.id} href={`/${item.id}`} data-nav={item.id} aria-current={on ? "page" : undefined} onClick={e => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); navTo(item.id); }}
               style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 10px", borderRadius: 8, cursor: "pointer", marginBottom: 1, background: on ? TC.navSelected : "transparent", color: on ? TC.ink : TC.sub, transition: "background 120ms ease", textDecoration: "none" }}
               onMouseEnter={e => { if (!on) e.currentTarget.style.background = TC.navHover; }}
@@ -1040,20 +1086,23 @@ function FFTank({ onSignOut }) {
               {badge ? <span style={{ fontSize: 12, color: TC.muted }}>{badge > 999 ? `${(badge / 1000).toFixed(1)}k` : badge}</span> : null}
             </a>
           ); })}
-          <div onClick={() => navTo("automation")} style={{ marginTop: "auto", display: "flex", alignItems: "center", gap: 10, padding: "6px 10px", borderRadius: 8, cursor: "pointer", color: activeId === "automation" ? TC.ink : TC.sub, background: activeId === "automation" ? TC.navSelected : "transparent" }}>
+          {!simple && <button type="button" data-simple-on onClick={() => setSimple(true)} style={{ marginTop: "auto", display: "flex", alignItems: "center", gap: 10, padding: "6px 10px", borderRadius: 8, cursor: "pointer", background: "transparent", border: "none", color: TC.muted, fontFamily: "inherit", fontSize: 12.5, textAlign: "left" }}>Keep it simple</button>}
+          {!simple && <div onClick={() => navTo("automation")} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 10px", borderRadius: 8, cursor: "pointer", color: activeId === "automation" ? TC.ink : TC.sub, background: activeId === "automation" ? TC.navSelected : "transparent" }}>
             <Bot size={16} strokeWidth={1.5} /><span style={{ fontSize: 13, lineHeight: "20px" }}>Automation</span>
-          </div>
+          </div>}
         </div>
 
         <div className="ff-right-col" style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          {activeId === "today" ? (
+          {activeId === "today" && simple && !fullDay ? (
+            <Home onNavigate={navTo} onSearch={openSearch} onFullDay={() => setFullDay(true)} />
+          ) : activeId === "today" ? (
             <Today onNavigate={navTo} WeeklyBrief={WeeklyBriefView} db={db} onSearch={openSearch} />
           ) : activeId === "people" ? (
-            <People key={navParams.contactId || (navParams.new ? "new" : "list")} initialContactId={navParams.contactId || null} initialNew={!!navParams.new} onNavigate={navTo} />
+            <People key={navParams.contactId || (navParams.new ? "new" : navParams.import ? "import" : "list")} initialContactId={navParams.contactId || null} initialNew={!!navParams.new} initialImport={!!navParams.import} simple={simple} onNavigate={navTo} />
           ) : activeId === "companies" ? (
             <Companies key={navParams.review ? "review" : navParams.companyId || (navParams.new ? "new" : "list")} initialReview={!!navParams.review} initialCompanyId={navParams.companyId || null} initialNew={!!navParams.new} onNavigate={navTo} />
           ) : activeId === "outreach" ? (
-            <Prospecting key={`${navParams.tab || "handoff"}-${navParams.templateId || navParams.new || ""}-${navParams.campaignId || ""}-${navParams.emailId || ""}`} initialTab={navParams.tab || "handoff"} views={{ Handoff: LeadHandoffView }} db={db} legacyProps={{ sequenceId: navParams.sequenceId || null, templateId: navParams.templateId || null, newTemplate: navParams.new || null, campaignId: navParams.campaignId || null, emailId: navParams.emailId || null, step: navParams.step || null }} onNavigate={navTo} />
+            <Prospecting simple={simple} key={`${navParams.tab || "handoff"}-${navParams.templateId || navParams.new || ""}-${navParams.campaignId || ""}-${navParams.emailId || ""}`} initialTab={navParams.tab || "handoff"} views={{ Handoff: LeadHandoffView }} db={db} legacyProps={{ sequenceId: navParams.sequenceId || null, templateId: navParams.templateId || null, newTemplate: navParams.new || null, campaignId: navParams.campaignId || null, emailId: navParams.emailId || null, step: navParams.step || null }} onNavigate={navTo} />
           ) : activeId === "deals" ? (
             <Deals key={navParams.review ? "review" : navParams.rebooking ? "rebooking" : navParams.calendar ? "calendar" : navParams.dealId || (navParams.new ? "new" : "all")} initialDealId={navParams.dealId || null} initialNew={!!navParams.new} initialReview={!!navParams.review} initialRebooking={!!navParams.rebooking} initialCalendar={!!navParams.calendar} onNavigate={navTo} />
           ) : activeId === "reports" ? (
@@ -1066,8 +1115,20 @@ function FFTank({ onSignOut }) {
 
       <CommandBar navTo={navTo} activeId={activeId} openSignal={searchSignal} />
 
+      {simple && moreOpen && <div className="ff-more-sheet" style={{ position: "fixed", left: 8, right: 8, bottom: "calc(64px + env(safe-area-inset-bottom))", zIndex: 60, background: TC.card, border: `1px solid ${TC.line}`, borderRadius: 16, padding: 8, boxShadow: "0 5px 12px rgba(0,0,0,0.12)" }}>
+        {SIMPLE_MORE.map(item => navRow(item, false))}
+        <button type="button" onClick={() => { setMoreOpen(false); setSimple(false); }} style={{ display: "block", width: "100%", textAlign: "left", padding: "10px 12px", background: "transparent", border: "none", borderTop: `1px solid ${TC.line}`, marginTop: 4, color: TC.muted, fontFamily: "inherit", fontSize: 13, cursor: "pointer" }}>Show everything</button>
+      </div>}
       <div className="ff-tab-bar" style={{ position: "fixed", bottom: 0, left: 0, right: 0, height: 56, background: TC.card, borderTop: `1px solid ${TC.line}`, zIndex: 50, alignItems: "center", justifyContent: "space-around", padding: "0 4px" }}>
-        {NAV.map(item => { const Icon = item.icon; const on = activeId === item.id; return (
+        {simple && SIMPLE_NAV.map(item => { const Icon = item.icon; const on = item.on(activeId, navParams); return (
+          <a key={item.id} href="#" data-tab={item.id} aria-current={on ? "page" : undefined} onClick={e => { e.preventDefault(); goItem(item); }} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "6px 10px", borderRadius: 8, cursor: "pointer", color: on ? TC.ink : TC.muted, background: on ? TC.navSelected : "transparent", textDecoration: "none" }}>
+            <Icon size={20} strokeWidth={1.5} /><span style={{ fontSize: 11, fontWeight: on ? 550 : 400 }}>{item.label}</span>
+          </a>
+        ); })}
+        {simple && <button type="button" data-tab="more" aria-expanded={moreOpen} onClick={() => setMoreOpen(o => !o)} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "6px 10px", borderRadius: 8, cursor: "pointer", color: inMore || moreOpen ? TC.ink : TC.muted, background: inMore || moreOpen ? TC.navSelected : "transparent", border: "none", fontFamily: "inherit" }}>
+          <MoreHorizontal size={20} strokeWidth={1.5} /><span style={{ fontSize: 11 }}>More</span>
+        </button>}
+        {!simple && NAV.map(item => { const Icon = item.icon; const on = activeId === item.id; return (
           <a key={item.id} href={`/${item.id}`} data-tab={item.id} aria-current={on ? "page" : undefined} onClick={e => { e.preventDefault(); navTo(item.id); }} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "6px 10px", borderRadius: 8, cursor: "pointer", color: on ? TC.ink : TC.muted, background: on ? TC.navSelected : "transparent", textDecoration: "none" }}>
             <Icon size={18} strokeWidth={1.5} /><span style={{ fontSize: 10, fontWeight: on ? 450 : 400 }}>{item.label}</span>
           </a>
