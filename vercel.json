@@ -4,6 +4,9 @@
   "functions": {
     "api/cron-scout.js": {
       "maxDuration": 300
+    },
+    "api/index.js": {
+      "maxDuration": 300
     }
   },
   "crons": [
