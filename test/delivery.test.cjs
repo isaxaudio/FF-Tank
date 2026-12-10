@@ -395,6 +395,10 @@ test('an unsubscribe that fails to write is visible, not reported as done', asyn
   global.fetch = stubFetch([restRoute(db)]);
   const ok = makeRes(); await hub(makeReq({ method: 'POST', query: { service: 'unsubscribe', t: c.unsub_token } }), ok);
   assert.equal(ok.statusCode, 200); assert.equal(db.table('contacts')[0].marketing_status, 'unsubscribed'); assert.equal(db.table('unsubscribes').length, 1);
+  // a second click: the address is already on the list (the database answers 409); the person still sees "done"
+  const origOk = db.handle.bind(db); db.handle = (m, u, i) => (m === 'POST' && u.includes('/unsubscribes') ? { status: 409, json: { message: 'duplicate key value violates unique constraint "unsubscribes_email_key"' } } : origOk(m, u, i));
+  const twice = makeRes(); await hub(makeReq({ method: 'POST', query: { service: 'unsubscribe', t: c.unsub_token } }), twice);
+  assert.equal(twice.statusCode, 200); assert.match(String(twice.body), /You are unsubscribed/); assert.equal(db.table('unsubscribes').length, 1);
   const db2 = campaignDb(1); const c2 = db2.table('contacts')[0];
   const orig = db2.handle.bind(db2); db2.handle = (m, u, i) => (m === 'POST' && u.includes('/unsubscribes') ? { status: 500, json: { message: 'db down' } } : orig(m, u, i));
   global.fetch = stubFetch([restRoute(db2)]);
