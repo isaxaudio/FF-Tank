@@ -241,6 +241,31 @@ test('one accepted batch and one retryable failure: the campaign is finished wit
   void f;
 });
 
+test('a 250-person send: three batches, every person once with their own name and unsubscribe link, two records sharing an address get one email', async () => {
+  process.env.RESEND_API_KEY = 'rk'; process.env.RESEND_FROM = 'Fatfish <news@fatfish.test>';
+  const db = campaignDb(250);
+  db.table('contacts')[249].email = 'P7@acme.test';   // same address as person 7, different case
+  const f = resendStub(db, ['ok']);
+  const out = await campaigns.sendEmail({ emailId: 'ce1', baseUrl: 'https://ff.test', actor: ME, worker: 'w1', now: NOW });
+  assert.equal(out.accepted, 249); assert.equal(out.skipped, 1); assert.equal(out.status, 'sent');
+  assert.deepEqual(f.batches.map(b => b.payload.length), [100, 100, 49]);
+  const sent = f.batches.flatMap(b => b.payload);
+  assert.equal(new Set(sent.map(m => m.to[0].toLowerCase())).size, 249, 'nobody twice');
+  const tokens = new Map(db.table('contacts').slice(0, 249).map(c => [c.email.toLowerCase(), c]));   // the first record with an address is the one written to
+  for (const m of sent) {
+    const c = tokens.get(m.to[0].toLowerCase());
+    assert.ok(m.html.includes(`Hello ${c.name.split(' ')[0]}`), 'greets the right person');
+    assert.ok(m.headers['List-Unsubscribe'].includes(`/u/${c.unsub_token}`), 'their own one-click link');
+    assert.ok(m.html.includes(`/u/${c.unsub_token}`), 'their own link in the footer');
+  }
+  const sends = db.table('campaign_sends'); assert.equal(sends.length, 249);
+  assert.ok(sends.every(x => x.outcome === 'accepted' && x.provider_message_id && x.email_message_id && x.attempts === 1));
+  assert.equal(new Set(sends.map(x => x.provider_message_id)).size, 249); assert.equal(new Set(sends.map(x => x.email_message_id)).size, 249);
+  const msgs = new Map(db.table('email_messages').map(m => [m.id, m]));
+  assert.ok(sends.every(x => msgs.get(x.email_message_id).to_email === x.email && msgs.get(x.email_message_id).status === 'sent'), 'each delivery points at its own message');
+  assert.equal(db.table('activities').filter(a => a.type === 'email_sent').length, 249);
+});
+
 test('an uncertain batch (no answer from Resend) is retried under the same idempotency key, never duplicated', async () => {
   const db = campaignDb(3); const f = resendStub(db, ['throw']);
   const out = await campaigns.sendEmail({ emailId: 'ce1', baseUrl: 'https://ff.test', actor: ME, worker: 'w1', now: NOW });
@@ -370,6 +395,10 @@ test('an unsubscribe that fails to write is visible, not reported as done', asyn
   global.fetch = stubFetch([restRoute(db)]);
   const ok = makeRes(); await hub(makeReq({ method: 'POST', query: { service: 'unsubscribe', t: c.unsub_token } }), ok);
   assert.equal(ok.statusCode, 200); assert.equal(db.table('contacts')[0].marketing_status, 'unsubscribed'); assert.equal(db.table('unsubscribes').length, 1);
+  // a second click: the address is already on the list (the database answers 409); the person still sees "done"
+  const origOk = db.handle.bind(db); db.handle = (m, u, i) => (m === 'POST' && u.includes('/unsubscribes') ? { status: 409, json: { message: 'duplicate key value violates unique constraint "unsubscribes_email_key"' } } : origOk(m, u, i));
+  const twice = makeRes(); await hub(makeReq({ method: 'POST', query: { service: 'unsubscribe', t: c.unsub_token } }), twice);
+  assert.equal(twice.statusCode, 200); assert.match(String(twice.body), /You are unsubscribed/); assert.equal(db.table('unsubscribes').length, 1);
   const db2 = campaignDb(1); const c2 = db2.table('contacts')[0];
   const orig = db2.handle.bind(db2); db2.handle = (m, u, i) => (m === 'POST' && u.includes('/unsubscribes') ? { status: 500, json: { message: 'db down' } } : orig(m, u, i));
   global.fetch = stubFetch([restRoute(db2)]);
