@@ -45,25 +45,25 @@ const BOARD = 5639277998;
 const ACTOR = 'monday-import';
 const SOURCE = 'website';
 
-const STAFF = {                                             // Monday people → FF Tank owner (sign-in email)
+export const STAFF = {                                             // Monday people → FF Tank owner (sign-in email)
   'chase cook': 'chase@fatfishmedia.com', 'bubba palmer': 'bubba@fatfishmedia.com', 'taylor miles': 'taylor@fatfishmedia.com',
   'isaac gonzalez': 'isaac@fatfishmedia.com', 'richard payson': 'richard@fatfishmedia.com', 'cynthia wainscott': 'cynthia@fatfishmedia.com',
   'benjamin bielefeld': 'ben@fatfishmedia.com', 'ben bielefeld': 'ben@fatfishmedia.com', 'pete bordass': 'pete@fatfishmedia.com',
 };
-const SKIP_DOMAINS = new Set(['fatfishmedia.com', 'clearlampav.com', 'test.com', 'example.com']);
+export const SKIP_DOMAINS = new Set(['fatfishmedia.com', 'clearlampav.com', 'test.com', 'example.com']);
 const FREE_MAIL = new Set(['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'me.com', 'mac.com', 'aol.com', 'live.com', 'msn.com', 'comcast.net', 'proton.me', 'protonmail.com']);
 const NOT_LEADS = new Set(['spam', 'scam_suspect', 'test_or_junk', 'duplicate', 'job_seeker']);
 const STAGE = { '': 'prospect', 'Email Sent': 'contacted', 'No Response': 'contacted', 'In Progress': 'qualified', 'Confirmed Show': 'booked', 'Lost': 'lost', 'Gone Dark': 'lost', "Wasn't Worth it": 'lost', 'Event Cancelled': 'lost' };
-const LEAD_STATUS = { prospect: 'new', contacted: 'attempted', qualified: 'connected', booked: 'connected', lost: 'attempted' };
+export const LEAD_STATUS = { prospect: 'new', contacted: 'attempted', qualified: 'connected', booked: 'connected', lost: 'attempted' };
 // Pitches that reach the form untouched by reCAPTCHA. Only used on rows nobody has given a status, and only for
 // wording a real inquiry would not use; anything else waits for a person.
-const SOLICITATION = /complimentary cleaning|cleaning (bid|quote)|janitorial|wikipedia|page on one of the most revered|(sourced|verified|newly sourced) [\d,]+ .*contacts|b2b (data|lead)|contact (list|database)|attendee list|seo (services|audit)|improve your website and leads|boost your ranking|suggestions for your website|animated (explainer )?videos? that/i;
+export const SOLICITATION = /complimentary cleaning|cleaning (bid|quote)|janitorial|wikipedia|page on one of the most revered|(sourced|verified|newly sourced) [\d,]+ .*contacts|b2b (data|lead)|contact (list|database)|attendee list|seo (services|audit)|improve your website and leads|boost your ranking|suggestions for your website|animated (explainer )?videos? that/i;
 const BRAND = { FF: 'Fat Fish contact form', CL: 'Clear Lamp contact form' };
 
 // ---- Supabase (PostgREST with the service key) -------------------------------------------------------------------
 const base = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/$/, ''); const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const enc = encodeURIComponent;
-async function rest(method, p, body, prefer = 'return=representation') {
+export const enc = encodeURIComponent;
+export async function rest(method, p, body, prefer = 'return=representation') {
   if (!base || !key) throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are needed (.env.local or .env)');
   const r = await fetch(`${base}/rest/v1/${p}`, { method, headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: prefer }, body: body ? JSON.stringify(body) : undefined });
   const t = await r.text(); if (!r.ok) throw new Error(`${method} ${p.split('?')[0]} ${r.status}: ${t.slice(0, 200)}`);
@@ -128,6 +128,24 @@ export function plan(row, grade, override, today = new Date().toISOString().slic
   return { stage, lost_reason, note };
 }
 
+// ---- company and contact for a lead (shared with scripts/import-email-leads.mjs) ---------------------------------
+// Company: by name, then by work-email domain, else created. Contact: one per email; an existing one only gets
+// blanks filled.
+export async function party({ company, email, name, phone, owner, source, source_detail, lead_status }, report) {
+  const domain = workDomain(email); let co = null;
+  if (company) co = (await rest('GET', `companies?name=ilike.${enc(company.replace(/[%*,()]/g, ' ').trim())}&merged_into_id=is.null&select=id,name,owner,lifecycle_stage&limit=1`))[0] || null;
+  if (!co && domain) co = (await rest('GET', `companies?domain=eq.${enc(domain)}&merged_into_id=is.null&select=id,name,owner,lifecycle_stage&limit=1`))[0] || null;
+  if (!co) { co = (await rest('POST', 'companies', { name: company || name || email, domain, kind: 'prospect', lifecycle_stage: 'prospect', source, source_detail, owner }))[0]; report.companies_created++; }
+  let ct = (await rest('GET', `contacts?email=eq.${enc(email)}&merged_into_id=is.null&select=id,name,phone,company_id,owner&limit=1`))[0] || null;
+  if (ct) {
+    const fill = {}; if (!ct.name && name) fill.name = name; if (!ct.phone && phone) fill.phone = phone; if (!ct.company_id) fill.company_id = co.id;
+    if (Object.keys(fill).length) await rest('PATCH', `contacts?id=eq.${ct.id}`, { ...fill, updated_at: new Date().toISOString() }, 'return=minimal');
+  } else {
+    ct = (await rest('POST', 'contacts', { name: name || null, email, phone: phone || null, company_id: co.id, source, source_detail, lifecycle_stage: 'prospect', lead_status, marketing_status: 'unknown', owner }))[0]; report.contacts_created++;
+  }
+  return { co, ct };
+}
+
 // ---- undo ---------------------------------------------------------------------------------------------------------
 async function undo() {
   const deals = await rest('GET', `deals?source_detail=like.monday:*&created_by=eq.${ACTOR}&select=id,name`);
@@ -176,7 +194,7 @@ async function main() {
           if (APPLY) {
             const closed = p.stage === 'booked' || p.stage === 'lost';
             await rest('PATCH', `deals?id=eq.${existing.id}`, { stage: p.stage, lost_reason: p.lost_reason, closed_at: closed ? row.updated_at : null, updated_at: new Date().toISOString(), ...(p.stage !== 'prospect' ? { next_action: null, next_action_due: null } : {}) }, 'return=minimal');
-            await rest('POST', 'deal_stage_history', { deal_id: existing.id, from_stage: existing.stage, to_stage: p.stage, changed_by: ACTOR, note: `Monday status: ${row.status || 'blank'}` }, 'return=minimal');
+            await rest('POST', 'deal_stage_history', { deal_id: existing.id, from_stage: existing.stage, to_stage: p.stage, changed_by: ACTOR, note: p.note || `Monday status: ${row.status || 'blank'}` }, 'return=minimal');
           }
           report.stage_synced++;
         } else report.stage_differs.push(`${existing.name}: FF Tank ${existing.stage}, Monday ${row.status || 'blank'} (${p.stage})${touched ? ' [changed by a person in FF Tank, left alone]' : ''}`);
@@ -186,20 +204,7 @@ async function main() {
     report.created++;
     if (!APPLY) continue;
 
-    // Company: by name, then by work-email domain, else create one.
-    const domain = workDomain(row.email); let co = null;
-    if (company) co = (await rest('GET', `companies?name=ilike.${enc(company.replace(/[%*,()]/g, ' ').trim())}&merged_into_id=is.null&select=id,name,owner,lifecycle_stage&limit=1`))[0] || null;
-    if (!co && domain) co = (await rest('GET', `companies?domain=eq.${enc(domain)}&merged_into_id=is.null&select=id,name,owner,lifecycle_stage&limit=1`))[0] || null;
-    if (!co) { co = (await rest('POST', 'companies', { name: company || row.client_name || row.email, domain, kind: 'prospect', lifecycle_stage: 'prospect', source: SOURCE, source_detail: BRAND[row.brand] || 'Website contact form', owner }))[0]; report.companies_created++; }
-
-    // Contact: one per email; an existing one only gets blanks filled.
-    let ct = (await rest('GET', `contacts?email=eq.${enc(row.email)}&merged_into_id=is.null&select=id,name,phone,company_id,owner&limit=1`))[0] || null;
-    if (ct) {
-      const fill = {}; if (!ct.name && row.client_name) fill.name = row.client_name; if (!ct.phone && row.phone) fill.phone = row.phone; if (!ct.company_id) fill.company_id = co.id;
-      if (Object.keys(fill).length) await rest('PATCH', `contacts?id=eq.${ct.id}`, { ...fill, updated_at: new Date().toISOString() }, 'return=minimal');
-    } else {
-      ct = (await rest('POST', 'contacts', { name: row.client_name || null, email: row.email, phone: row.phone || null, company_id: co.id, source: SOURCE, source_detail: BRAND[row.brand] || 'Website contact form', lifecycle_stage: 'prospect', lead_status: LEAD_STATUS[p.stage], marketing_status: 'unknown', owner }))[0]; report.contacts_created++;
-    }
+    const { co, ct } = await party({ company, email: row.email, name: row.client_name, phone: row.phone, owner, source: SOURCE, source_detail: BRAND[row.brand] || 'Website contact form', lead_status: LEAD_STATUS[p.stage] }, report);
 
     const { venue, city } = place(row.location); const closed = p.stage === 'booked' || p.stage === 'lost';
     const submittedAt = row.created_at;
