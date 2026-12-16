@@ -1,7 +1,7 @@
 // scripts/import-email-leads.mjs — inquiries that arrived by email at hello@ (not through the website form) into
 // FF Tank as deals, so a lead that only ever lived in an inbox has an owner, a stage and a next step.
 // Dry run by default; `--apply` writes. Run from the repo root (reads .env.local / .env):
-//   node scripts/import-email-leads.mjs --leads <email-leads.json> [--apply]
+//   node scripts/import-email-leads.mjs --leads <email-leads.json> [--apply] [--sync-status]
 //   node scripts/import-email-leads.mjs --undo --apply     (removes what this importer created and nothing else)
 //
 // The leads file is a reviewed list, one entry per Gmail thread: { leads: [{ thread_id, received, from_name,
@@ -19,6 +19,8 @@
 //                                that is over 60 days old) is closed as lost, "Outcome not recorded"
 //   someone replied            → contacted
 //   `stage` / `lost_reason` in the file win, for threads that show how it ended
+// On a rerun a deal's stage follows the file only while nobody has changed the stage in FF Tank (`--sync-status`), so
+// a prospect becomes contacted once the sweep (scripts/sweep-leads.mjs) sees a reply go out.
 // Skipped: entries marked `skip`, low-confidence entries nobody has confirmed (`keep: true` confirms one), staff
 // addresses, and a sender whose website-form deal was created within three weeks of the email (same lead, already
 // tracked). Marketing consent is never granted by an inquiry: new contacts are marketing_status "unknown".
@@ -28,7 +30,7 @@ import { rest, enc, party, STAFF, SKIP_DOMAINS, LEAD_STATUS } from './import-web
 
 const arg = n => { const i = process.argv.indexOf(`--${n}`); return i > -1 ? process.argv[i + 1] : null; };
 const flag = n => process.argv.includes(`--${n}`);
-const APPLY = flag('apply'), UNDO = flag('undo');
+const APPLY = flag('apply'), UNDO = flag('undo'), SYNC = flag('sync-status');
 const ACTOR = 'gmail-import';
 const SOURCE = 'email';
 const DETAIL = 'Email to hello@';
@@ -80,12 +82,28 @@ async function main() {
   const leads = JSON.parse(fs.readFileSync(file, 'utf8')).leads || [];
   leads.sort((a, b) => String(a.received).localeCompare(String(b.received)));
 
-  const report = { read: leads.length, skipped: {}, created: 0, existing: 0, by_stage: {}, companies_created: 0, contacts_created: 0, open_unanswered: [] };
+  const report = { read: leads.length, skipped: {}, created: 0, existing: 0, stage_synced: 0, stage_differs: [], by_stage: {}, companies_created: 0, contacts_created: 0, open_unanswered: [] };
   const skip = why => { report.skipped[why] = (report.skipped[why] || 0) + 1; };
   for (const lead of leads) {
     const p = planEmail(lead);
     if (p.skip) { skip(p.skip); continue; }
-    if ((await rest('GET', `deals?source_detail=eq.${enc(`gmail:${lead.thread_id}`)}&select=id&limit=1`)).length) { report.existing++; report.by_stage[p.stage] = (report.by_stage[p.stage] || 0) + 1; continue; }
+    const existing = (await rest('GET', `deals?source_detail=eq.${enc(`gmail:${lead.thread_id}`)}&select=id,stage,name&limit=1`))[0];
+    if (existing) {
+      report.existing++; report.by_stage[p.stage] = (report.by_stage[p.stage] || 0) + 1;
+      if (existing.stage !== p.stage) {
+        const touched = (await rest('GET', `deal_stage_history?deal_id=eq.${existing.id}&changed_by=neq.${ACTOR}&select=id&limit=1`)).length > 0;
+        if (SYNC && !touched) {
+          if (APPLY) {
+            const closed = p.stage === 'booked' || p.stage === 'lost';
+            await rest('PATCH', `deals?id=eq.${existing.id}`, { stage: p.stage, lost_reason: p.lost_reason, closed_at: closed ? new Date().toISOString() : null, updated_at: new Date().toISOString(), ...(lead.first_reply_at ? { last_touch_at: lead.first_reply_at } : {}), ...(p.stage !== 'prospect' ? { next_action: null, next_action_due: null } : {}) }, 'return=minimal');
+            await rest('POST', 'deal_stage_history', { deal_id: existing.id, from_stage: existing.stage, to_stage: p.stage, changed_by: ACTOR, note: p.note || (lead.replied ? `Reply seen in the hello@ thread${lead.replied_by ? ` from ${lead.replied_by}` : ''}` : 'Updated from the reviewed leads file') }, 'return=minimal');
+          }
+          report.stage_synced++;
+        } else report.stage_differs.push(`${existing.name}: FF Tank ${existing.stage}, thread says ${p.stage}${touched ? ' [changed by a person in FF Tank, left alone]' : ''}`);
+      }
+      if (p.stage === 'prospect') report.open_unanswered.push(`${p.received}  ${lead.organization || lead.from_name || 'unnamed'}${lead.event_date ? `  (event ${lead.event_date})` : ''}`);
+      continue;
+    }
     // The same person often fills the form and emails too; the form's deal already tracks that lead.
     const known = (await rest('GET', `contacts?email=eq.${enc(p.email)}&merged_into_id=is.null&select=id&limit=1`))[0];
     if (known) {
@@ -119,6 +137,8 @@ async function main() {
   console.log(`Deals ${APPLY ? 'created' : 'to create'}: ${report.created}; already in FF Tank: ${report.existing}${APPLY ? `; companies created: ${report.companies_created}; contacts created: ${report.contacts_created}` : ''}`);
   console.log('By stage:', report.by_stage);
   console.log('Skipped:', report.skipped);
+  if (report.stage_synced) console.log(`Stages ${APPLY ? 'updated' : 'to update'} from the threads: ${report.stage_synced}`);
+  if (report.stage_differs.length) console.log(`Stage differs (not changed${SYNC ? '' : '; add --sync-status'}):\n  ` + report.stage_differs.join('\n  '));
   console.log(`\nNo reply visible yet (${report.open_unanswered.length}):\n  ` + (report.open_unanswered.join('\n  ') || 'none'));
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) main().catch(e => { console.error(e.message); process.exit(1); });

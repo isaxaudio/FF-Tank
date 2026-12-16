@@ -1,7 +1,7 @@
 // scripts/import-web-leads.mjs — website form leads from the Monday board "FF CL Leads (Web/Warm)" (5639277998)
 // into FF Tank as deals, so every inbound lead has an owner, a stage and a next step in one place.
 // Dry run by default; `--apply` writes. Run from the repo root (reads .env.local / .env):
-//   node scripts/import-web-leads.mjs --items <monday-items.json> [--grades <grades.json>] [--since 2025-09-27] [--apply]
+//   node scripts/import-web-leads.mjs --items <monday-items.json> [--grades <grades.json>] [--since 2025-09-27] [--apply] [--sync-status]
 //   node scripts/import-web-leads.mjs --apply            (fetches the board itself when MONDAY_API_TOKEN is set)
 //   node scripts/import-web-leads.mjs --undo --apply     (removes what this importer created and nothing else)
 //
@@ -23,9 +23,10 @@
 // arrived is unknown), staff and test addresses, rows with no email, and blank-status rows the grades file marks as
 // spam, scam, test, duplicate or job seeker. An ungraded blank-status row that reads like a vendor pitch (cleaning
 // bids, Wikipedia pages, contact lists, SEO offers) is skipped too; everything else comes in for a person to judge.
-// Schedule: `sh scripts/install-mini-jobs.sh` runs this at :05 and :35 with --apply --sync-status. That needs
-// MONDAY_API_TOKEN (a personal API token from Monday → Developers) in .env.local on the Mac mini. Marketing consent is never
-// granted by a form: new contacts are marketing_status "unknown".
+// Schedule: scripts/sweep-leads.mjs runs this three times a day with a fresh copy of the board (through Claude Code's
+// Monday connector, or Monday's API when MONDAY_API_TOKEN, a personal API token from Monday → Developers, is in
+// .env.local on the Mac mini). Marketing consent is never granted by a form: new contacts are marketing_status
+// "unknown".
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -41,7 +42,7 @@ const arg = n => { const i = process.argv.indexOf(`--${n}`); return i > -1 ? pro
 const flag = n => process.argv.includes(`--${n}`);
 const APPLY = flag('apply'), UNDO = flag('undo'), SYNC = flag('sync-status');
 const SINCE = arg('since') || '2025-09-27';
-const BOARD = 5639277998;
+export const BOARD = 5639277998;
 const ACTOR = 'monday-import';
 const SOURCE = 'website';
 
@@ -71,8 +72,8 @@ export async function rest(method, p, body, prefer = 'return=representation') {
 }
 
 // ---- Monday items: from a file, or from the API when a token is set ---------------------------------------------
-const COLS = ['dropdown', 'people8', 'status2', 'date', 'timeline', 'text99', 'dropdown5', 'long_text', 'location0', 'text1', 'text3', 'email', 'phone_number'];
-async function fetchBoard(token) {
+export const COLS = ['dropdown', 'people8', 'status2', 'date', 'timeline', 'text99', 'dropdown5', 'long_text', 'location0', 'text1', 'text3', 'email', 'phone_number'];
+export async function fetchBoard(token) {
   const items = []; let cursor = null;
   const fields = `id name created_at updated_at group { title } column_values(ids: ${JSON.stringify(COLS)}) { id text }`;
   do {
