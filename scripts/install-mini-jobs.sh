@@ -1,10 +1,12 @@
 #!/bin/sh
-# Installs (or reinstalls) the three FF Tank jobs that run on this Mac mini, on the Claude subscription and local tokens:
+# Installs (or reinstalls) the four FF Tank jobs that run on this Mac mini, on the Claude subscription and local tokens:
 #   com.fftank.score-leads   7:15 and 19:15  scripts/score-leads.mjs         (Claude Code scores held leads, writes pitches)
 #   com.fftank.flex-refresh  02:30 nightly   scripts/flex-refresh.mjs --apply (Flex documents and clients, upsert only)
 #   com.fftank.window-drafts 06:45 daily     scripts/draft-window-emails.mjs  (Claude Code drafts show-window emails)
+#   com.fftank.web-leads     :05 and :35     scripts/import-web-leads.mjs --apply --sync-status (website form leads from
+#                            Monday into deals; needs MONDAY_API_TOKEN in .env.local, otherwise it logs that and stops)
 # Logs: ~/Library/Logs/ff-tank-score-leads.log, ~/Library/Logs/ff-tank-flex-refresh.out
-# Remove: launchctl bootout gui/$(id -u)/com.fftank.<name>  (score-leads, flex-refresh, window-drafts)
+# Remove: launchctl bootout gui/$(id -u)/com.fftank.<name>  (score-leads, flex-refresh, window-drafts, web-leads)
 set -eu
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 NODE_BIN="${NODE_BIN:-$(command -v node)}"
@@ -32,6 +34,8 @@ PL
   echo "installed $LABEL -> $PLIST"
 }
 at() { echo "<dict><key>Hour</key><integer>$1</integer><key>Minute</key><integer>$2</integer></dict>"; }
+hourly() { echo "<dict><key>Minute</key><integer>$1</integer></dict>"; }
 install_job com.fftank.score-leads "$(at 7 15)$(at 19 15)" "$DIR/scripts/score-leads.mjs"
 install_job com.fftank.flex-refresh "$(at 2 30)" "$DIR/scripts/flex-refresh.mjs" "--apply"
 install_job com.fftank.window-drafts "$(at 6 45)" "$DIR/scripts/draft-window-emails.mjs"
+install_job com.fftank.web-leads "$(hourly 5)$(hourly 35)" "$DIR/scripts/import-web-leads.mjs" "--apply" "--sync-status"
