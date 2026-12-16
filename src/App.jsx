@@ -385,6 +385,12 @@ function LeadHandoffView({ db }) {
                 )}
                 {ev.label && <span style={{ fontSize: 12, color: TC.sub, background: TC.elevated, padding: "5px 13px", borderRadius: 999 }}>{ev.label}</span>}
                 {geoOf(o) && <span style={{ fontSize: 12, color: TC.sub, background: TC.elevated, padding: "5px 13px", borderRadius: 999 }}>{geoOf(o)}</span>}
+                {/^https?:\/\//i.test(o.source || "") && (
+                  <a href={o.source} target="_blank" rel="noopener noreferrer" data-lead-source title={o.source}
+                    style={{ fontSize: 12, color: TC.ink, background: TC.elevated, padding: "5px 13px", borderRadius: 999, textDecoration: "underline", textUnderlineOffset: 2 }}>
+                    Source: {o.source.replace(/^https?:\/\/(www\.)?/i, "").split("/")[0]} ↗
+                  </a>
+                )}
               </div>
 
               <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: "1.8px", color: TC.muted, marginBottom: 8 }}>WHY THIS MATTERS</div>
