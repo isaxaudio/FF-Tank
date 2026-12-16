@@ -1,9 +1,10 @@
 #!/bin/sh
-# Installs (or reinstalls) the two FF Tank jobs that run on this Mac mini, on the Claude subscription and local tokens:
+# Installs (or reinstalls) the three FF Tank jobs that run on this Mac mini, on the Claude subscription and local tokens:
 #   com.fftank.score-leads   7:15 and 19:15  scripts/score-leads.mjs         (Claude Code scores held leads, writes pitches)
 #   com.fftank.flex-refresh  02:30 nightly   scripts/flex-refresh.mjs --apply (Flex documents and clients, upsert only)
+#   com.fftank.window-drafts 06:45 daily     scripts/draft-window-emails.mjs  (Claude Code drafts show-window emails)
 # Logs: ~/Library/Logs/ff-tank-score-leads.log, ~/Library/Logs/ff-tank-flex-refresh.out
-# Remove: launchctl bootout gui/$(id -u)/com.fftank.score-leads ; launchctl bootout gui/$(id -u)/com.fftank.flex-refresh
+# Remove: launchctl bootout gui/$(id -u)/com.fftank.<name>  (score-leads, flex-refresh, window-drafts)
 set -eu
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 NODE_BIN="${NODE_BIN:-$(command -v node)}"
@@ -33,3 +34,4 @@ PL
 at() { echo "<dict><key>Hour</key><integer>$1</integer><key>Minute</key><integer>$2</integer></dict>"; }
 install_job com.fftank.score-leads "$(at 7 15)$(at 19 15)" "$DIR/scripts/score-leads.mjs"
 install_job com.fftank.flex-refresh "$(at 2 30)" "$DIR/scripts/flex-refresh.mjs" "--apply"
+install_job com.fftank.window-drafts "$(at 6 45)" "$DIR/scripts/draft-window-emails.mjs"

@@ -84,17 +84,30 @@ export function suggestedTask(row, today) {
 // ---- data -----------------------------------------------------------------------------------------------------
 export async function loadCalendar(now = Date.now()) {
   const today = todayIn(now);
-  const [events, deals, tasks] = await Promise.all([
+  const [events, deals, tasks, drafts] = await Promise.all([
     db.selectAll("flagship_events", { select: "*,companies(id,name,owner,tier,lifecycle_stage,incumbent)", order: "typical_month.asc.nullslast" }),
     db.selectAll("deals", { stage: `in.(${OPEN_STAGES.join(",")})`, flagship_event_id: "not.is.null", select: "id,name,stage,company_id,flagship_event_id,entry_offer,owner" }),
     db.selectAll("tasks", { kind: "eq.crm", completed_at: "is.null", notes: `like.*${TASK_MARK}*`, select: "id,title,company_id,notes,due_date,owner,completed_at" }),
+    db.selectAll("outreach_drafts", { flagship_event_id: "not.is.null", status: "eq.draft", dismissed_at: "is.null", select: "id,flagship_event_id,window_edition,contact_id,contact_name,contact_email,subject,body,rationale" }).catch(() => []),
   ]);
-  return { today, rows: buildCalendar({ events: events || [], deals: deals || [], tasks: tasks || [], today }) };
+  const rows = buildCalendar({ events: events || [], deals: deals || [], tasks: tasks || [], today });
+  const byKey = new Map((drafts || []).map(d => [`${d.flagship_event_id}|${d.window_edition}`, d]));
+  for (const r of rows) r.draft = byKey.get(`${r.id}|${r.window.edition}`) || null;
+  return { today, rows };
 }
 
 export function createWindowTask(row, today = todayIn()) {
   return createTask(suggestedTask(row, today));
 }
+
+// An AI draft (scripts/draft-window-emails.mjs) was sent from the composer: record it, and put a follow-up on the
+// calendar 4 days out, so the show stays worked and the second touch is not forgotten.
+export async function draftSent(row, draft, to, today = todayIn()) {
+  await db.update("outreach_drafts", draft.id, { status: "sent", sent_at: new Date().toISOString(), sent_via: "gmail", contact_email: to || draft.contact_email || null });
+  const who = draft.contact_name || to || row.companies?.name || "them";
+  return createTask({ title: `Follow up with ${who} about ${row.name}`, due_date: shiftDay(today, 4), company_id: row.company_id, contact_id: draft.contact_id || null, notes: `${TASK_MARK} ${row.id}\nFirst email sent ${today}: "${draft.subject}"` });
+}
+export const dismissDraft = draft => db.update("outreach_drafts", draft.id, { dismissed_at: new Date().toISOString() });
 
 const me = () => auth.user()?.email || null;
 const clean = v => (v === "" || v === undefined ? null : v);

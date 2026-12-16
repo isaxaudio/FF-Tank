@@ -2,7 +2,8 @@
 // the signed-in user's Gmail. Templates fill subject and body with the record's tokens; unresolved
 // tokens are called out before sending. An unsubscribed address cannot be sent to. "Save as Gmail
 // draft" is offered as well and is logged as a draft, never as sent. With no Gmail account connected for
-// Settings the only way out is the mail app, after which the email is logged by hand.
+// Settings the only way out is the mail app, after which the email is logged by hand. initialSubject / initialBody
+// open it pre-filled (an AI-drafted show-window email); {{tokens}} left in them are called out like a template's.
 import React, { useEffect, useRef, useState } from "react";
 import { c as TC, t as TT, pill, btn, inputStyle } from "../tokens.js";
 import { X, Send, FileText, ExternalLink } from "lucide-react";
@@ -11,7 +12,7 @@ import { listTemplates, contextFor, render, unresolved, sendEmail, saveDraft, my
 
 const label = { ...TT.label, marginBottom: 4, display: "block" };
 
-export default function EmailComposer({ open, onClose, contacts = [], contactId = null, companyId = null, dealId = null, toEmail = null, onSent }) {
+export default function EmailComposer({ open, onClose, contacts = [], contactId = null, companyId = null, dealId = null, toEmail = null, initialSubject = "", initialBody = "", onSent }) {
   const [to, setTo] = useState("");
   const [templates, setTemplates] = useState([]);
   const [templateId, setTemplateId] = useState("");
@@ -31,7 +32,7 @@ export default function EmailComposer({ open, onClose, contacts = [], contactId 
     setSeen(true);
     mySenders().then(list => { setSender(list[0]?.email || null); setSenderKnown(true); });
     const first = contacts.find(p => p.id === contactId) || contacts.find(p => toEmail && p.email === toEmail) || contacts.find(p => p.email) || null;
-    setTo(toEmail || first?.email || ""); setTemplateId(""); setSubject(""); setBody(""); setErr(""); setBusy(""); setBlocked(false);
+    setTo(toEmail || first?.email || ""); setTemplateId(""); setSubject(initialSubject || ""); setBody(initialBody || ""); setErr(""); setBusy(""); setBlocked(false);
   }
   if (!open && seen) setSeen(false);
 
